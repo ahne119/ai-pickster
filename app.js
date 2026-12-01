@@ -5,7 +5,7 @@ const ATTACHMENT_BUCKET = "pickster-attachments";
 
 const MAX_FILES = 3;
 const CHUNK_SIZE_BYTES = 35 * 1024 * 1024;     // 35MB 단위 자동 분할 (Supabase 50MB 제한 우회)
-const MAX_FILE_SIZE_BYTES = 300 * 1024 * 1024; // 파일당 최대 300MB (필요 시 더 높일 수 있음)
+const MAX_FILE_SIZE_BYTES = 300 * 1024 * 1024; // 파일당 최대 300MB
 const BLOCKED_EXTENSIONS = ["exe", "bat", "cmd", "sh", "msi", "js", "html", "htm", "svg", "php"];
 // =================================================
 
@@ -92,6 +92,7 @@ const I18N = {
     writePost: "✏️ 글쓰기",
     catAll: "전체",
     catNotice: "📢 공지",
+    catInquiry: "📩 문의/건의",
     catFree: "자유",
     catAnalysis: "분석공유",
     catWin: "적중인증",
@@ -109,6 +110,10 @@ const I18N = {
     phEmail: "이메일",
     phPw: "비밀번호 (6자 이상)",
     postModalTitle: "새 게시글 작성",
+    secretLabel: "🔒 비밀글 (작성자와 관리자만 열람 가능)",
+    secretBadge: "🔒 비밀글",
+    secretTitleMask: "🔒 비밀글입니다.",
+    secretDenied: "작성자와 관리자만 열람할 수 있는 비밀글입니다.",
     phPostTitle: "제목을 입력하세요",
     phPostContent: "내용을 입력하세요 (불법 사이트 홍보/도배 금지)",
     postSubmit: "등록하기",
@@ -186,6 +191,7 @@ const I18N = {
     writePost: "✏️ New Post",
     catAll: "All",
     catNotice: "📢 Notice",
+    catInquiry: "📩 Q&A",
     catFree: "General",
     catAnalysis: "Analysis",
     catWin: "Wins",
@@ -203,6 +209,10 @@ const I18N = {
     phEmail: "Email",
     phPw: "Password (6+ chars)",
     postModalTitle: "Create New Post",
+    secretLabel: "🔒 Private post (visible only to author & admin)",
+    secretBadge: "🔒 Private",
+    secretTitleMask: "🔒 Private post.",
+    secretDenied: "Only the author and administrators can view this private post.",
     phPostTitle: "Enter title",
     phPostContent: "Write your post (No spam or promotional links)",
     postSubmit: "Publish",
@@ -298,9 +308,18 @@ function localizeText(str) {
 
 function localizeCategory(cat) {
   if (state.lang === "ko") {
-    return cat === "공지" ? "📌 공지" : cat;
+    if (cat === "공지") return "📌 공지";
+    if (cat === "문의/건의") return "📩 문의/건의";
+    return cat;
   }
-  const map = { "전체": "All", "자유": "General", "분석공유": "Analysis", "적중인증": "Wins", "공지": "📌 Notice" };
+  const map = {
+    "전체": "All",
+    "문의/건의": "📩 Q&A",
+    "자유": "General",
+    "분석공유": "Analysis",
+    "적중인증": "Wins",
+    "공지": "📌 Notice",
+  };
   return map[cat] || cat;
 }
 
@@ -339,8 +358,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   await syncAuthUser();
-  sb.auth.onAuthStateChange(async () => {
+  sb.auth.onAuthStateChange(async (event) => {
     await syncAuthUser();
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+      await fetchAllData();
+    }
   });
   await fetchAllData();
 });
@@ -395,6 +417,7 @@ function applyStaticI18n() {
   document.getElementById("btn-write-post").textContent = t("writePost");
   document.getElementById("cat-all").textContent = t("catAll");
   document.getElementById("cat-notice").textContent = t("catNotice");
+  document.getElementById("cat-inquiry").textContent = t("catInquiry");
   document.getElementById("cat-free").textContent = t("catFree");
   document.getElementById("cat-analysis").textContent = t("catAnalysis");
   document.getElementById("cat-win").textContent = t("catWin");
@@ -409,9 +432,12 @@ function applyStaticI18n() {
 
   document.getElementById("post-modal-title").textContent = t("postModalTitle");
   document.getElementById("post-opt-notice").textContent = t("optNotice");
+  document.getElementById("post-opt-inquiry").textContent = t("catInquiry");
   document.getElementById("post-opt-free").textContent = t("catFree");
   document.getElementById("post-opt-analysis").textContent = t("catAnalysis");
   document.getElementById("post-opt-win").textContent = t("catWin");
+  document.getElementById("lbl-post-secret").textContent = t("secretLabel");
+  document.getElementById("detail-secret-badge").textContent = t("secretBadge");
   document.getElementById("post-title").placeholder = t("phPostTitle");
   document.getElementById("post-content").placeholder = t("phPostContent");
   document.getElementById("lbl-post-files").textContent = t("attachLabel");
@@ -449,7 +475,7 @@ async function fetchAllData() {
     sb.from("pickster_match_analyses").select("*").gte("kickoff_iso", cutoffIso).order("kickoff_iso", { ascending: true }),
     sb.from("pickster_schedules").select("*").gte("kickoff_iso", cutoffIso).order("kickoff_iso", { ascending: true }),
     sb.from("pickster_virtual_bets").select("*").order("placed_at_kst", { ascending: false }),
-    sb.from("pickster_posts").select("*").order("created_at", { ascending: false }).limit(50),
+    sb.rpc("get_pickster_posts", { p_limit: 50 }),
   ]);
 
   state.analyses = anRes.data || [];
@@ -790,31 +816,45 @@ function renderBoard() {
   list.innerHTML = filtered
     .map((p) => {
       const isNotice = p.category === "공지";
+      const isMaskedSecret = p.is_secret && !p.can_view;
       const dateStr = new Date(p.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US", {
         month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
       });
-      const attachCount = Array.isArray(p.attachments) ? p.attachments.length : 0;
+
+      const attachCount = !isMaskedSecret && Array.isArray(p.attachments) ? p.attachments.length : 0;
       const attachBadge = attachCount > 0
         ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">📎 ${attachCount}</span>`
         : "";
+      const secretBadge = p.is_secret && p.can_view
+        ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">🔒</span>`
+        : "";
+
       const rowCls = isNotice
         ? "p-4 bg-amber-500/5 hover:bg-amber-500/10 border-l-4 border-amber-400 cursor-pointer flex items-center justify-between gap-3"
         : "p-4 hover:bg-slate-800/50 cursor-pointer flex items-center justify-between gap-3";
+
       const catCls = isNotice
         ? "text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold shrink-0"
+        : p.category === "문의/건의"
+        ? "text-xs px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 shrink-0"
         : "text-xs px-2 py-0.5 rounded bg-slate-800 text-indigo-300 shrink-0";
+
+      const titleHtml = isMaskedSecret
+        ? `<p class="font-medium text-slate-400 italic truncate">${t("secretTitleMask")}</p>`
+        : `<p class="font-medium ${isNotice ? "text-amber-100 font-semibold" : "text-white"} truncate">${escapeHtml(p.title)}</p>`;
 
       return `
       <div onclick="openPostDetail(${p.id})" class="${rowCls}">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="${catCls}">${escapeHtml(localizeCategory(p.category))}</span>
-            <p class="font-medium ${isNotice ? "text-amber-100 font-semibold" : "text-white"} truncate">${escapeHtml(p.title)}</p>
+            ${secretBadge}
+            ${titleHtml}
             ${attachBadge}
           </div>
           <p class="text-xs text-slate-400 mt-1">${escapeHtml(p.author_name)} · ${dateStr}</p>
         </div>
-        <span class="text-slate-500 text-xs shrink-0">${t("viewMore")}</span>
+        <span class="text-slate-500 text-xs shrink-0">${isMaskedSecret ? "🔒" : t("viewMore")}</span>
       </div>`;
     })
     .join("");
@@ -954,7 +994,6 @@ async function uploadAttachmentsToSupabase(files) {
           type: file.type || "application/octet-stream",
         });
       } else {
-        // 35MB 초과 파일은 자동 분할 업로드
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
         const chunks = [];
 
@@ -1043,6 +1082,20 @@ async function downloadChunkedAttachment(postId, attachIdx) {
   }
 }
 
+function handlePostCategoryChange() {
+  const cat = document.getElementById("post-category").value;
+  const secretChk = document.getElementById("post-is-secret");
+  if (cat === "공지") {
+    secretChk.checked = false;
+    secretChk.disabled = true;
+  } else {
+    secretChk.disabled = false;
+    if (cat === "문의/건의") {
+      secretChk.checked = true;
+    }
+  }
+}
+
 function openPostModal() {
   if (!sb) return alert("Supabase connection required.");
   if (!state.user) return openAuthModal();
@@ -1054,7 +1107,12 @@ function openPostModal() {
   noticeOpt.disabled = !isAdmin;
   if (!isAdmin && catSelect.value === "공지") {
     catSelect.value = "자유";
+  } else if (catSelect.value === "공지" || catSelect.value === "문의/건의") {
+    catSelect.value = "문의/건의";
   }
+
+  document.getElementById("post-is-secret").checked = (catSelect.value === "문의/건의");
+  handlePostCategoryChange();
 
   state.selectedFiles = [];
   document.getElementById("post-external-url").value = "";
@@ -1069,6 +1127,7 @@ function closePostModal() {
 
 async function submitPost() {
   const category = document.getElementById("post-category").value;
+  const isSecret = category === "공지" ? false : document.getElementById("post-is-secret").checked;
   const title = document.getElementById("post-title").value.trim();
   const content = document.getElementById("post-content").value.trim();
   const extUrl = document.getElementById("post-external-url").value.trim();
@@ -1107,6 +1166,7 @@ async function submitPost() {
       user_id: state.user.id,
       author_name,
       category,
+      is_secret: isSecret,
       title,
       content,
       attachments,
@@ -1121,6 +1181,7 @@ async function submitPost() {
     document.getElementById("post-title").value = "";
     document.getElementById("post-content").value = "";
     document.getElementById("post-external-url").value = "";
+    document.getElementById("post-is-secret").checked = false;
     state.selectedFiles = [];
     renderSelectedFiles();
     setUploadProgress(false, 0, "");
@@ -1138,6 +1199,11 @@ async function submitPost() {
 async function openPostDetail(postId) {
   const post = state.posts.find((p) => p.id === postId);
   if (!post) return;
+  if (post.is_secret && !post.can_view) {
+    alert(t("secretDenied"));
+    return;
+  }
+
   state.currentPostId = postId;
 
   const isNotice = post.category === "공지";
@@ -1146,6 +1212,10 @@ async function openPostDetail(postId) {
   detailCatEl.className = isNotice
     ? "text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold"
     : "text-xs px-2 py-0.5 rounded bg-indigo-600/30 text-indigo-300";
+
+  const secretBadge = document.getElementById("detail-secret-badge");
+  secretBadge.textContent = t("secretBadge");
+  secretBadge.classList.toggle("hidden", !post.is_secret);
 
   document.getElementById("detail-title").textContent = post.title;
   document.getElementById("detail-meta").textContent = `${post.author_name} · ${new Date(post.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US")}`;
@@ -1173,7 +1243,6 @@ async function openPostDetail(postId) {
         const safeName = escapeHtml(a.name || "file");
         const sizeTxt = a.size ? ` (${formatBytes(a.size)})` : "";
 
-        // 분할 업로드된 대용량 파일
         if (a.isChunked) {
           return `
           <button id="dl-btn-${post.id}-${idx}" onclick="downloadChunkedAttachment(${post.id}, ${idx})" class="w-full flex items-center justify-between gap-2 bg-slate-800/60 hover:bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 text-left">
