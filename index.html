@@ -144,6 +144,7 @@
       <div class="flex flex-wrap gap-2 text-xs">
         <button id="cat-all" data-cat="전체" onclick="filterPosts('전체')" class="post-cat-btn px-3 py-1.5 rounded-full bg-indigo-600 text-white">전체</button>
         <button id="cat-notice" data-cat="공지" onclick="filterPosts('공지')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">📢 공지</button>
+        <button id="cat-inquiry" data-cat="문의/건의" onclick="filterPosts('문의/건의')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">📩 문의/건의</button>
         <button id="cat-free" data-cat="자유" onclick="filterPosts('자유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">자유</button>
         <button id="cat-analysis" data-cat="분석공유" onclick="filterPosts('분석공유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">분석공유</button>
         <button id="cat-win" data-cat="적중인증" onclick="filterPosts('적중인증')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">적중인증</button>
@@ -184,12 +185,20 @@
         <button onclick="closePostModal()" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="space-y-3">
-        <select id="post-category" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+        <select id="post-category" onchange="handlePostCategoryChange()" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
           <option id="post-opt-notice" value="공지" class="hidden">📢 공지사항</option>
+          <option id="post-opt-inquiry" value="문의/건의">📩 문의/건의</option>
           <option id="post-opt-free" value="자유">자유</option>
           <option id="post-opt-analysis" value="분석공유">분석공유</option>
           <option id="post-opt-win" value="적중인증">적중인증</option>
         </select>
+
+        <!-- 비밀글 체크박스 -->
+        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-1">
+          <input id="post-is-secret" type="checkbox" class="w-4 h-4 rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-indigo-500" />
+          <span id="lbl-post-secret">🔒 비밀글 (작성자와 관리자만 열람 가능)</span>
+        </label>
+
         <input id="post-title" type="text" placeholder="제목을 입력하세요" maxlength="80" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
         <textarea id="post-content" rows="5" placeholder="내용을 입력하세요 (불법 사이트 홍보/도배 금지)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
 
@@ -228,7 +237,10 @@
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[85vh] flex flex-col">
       <div class="p-5 border-b border-slate-800 flex justify-between items-start gap-3">
         <div>
-          <span id="detail-category" class="text-xs px-2 py-0.5 rounded bg-indigo-600/30 text-indigo-300"></span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span id="detail-category" class="text-xs px-2 py-0.5 rounded bg-indigo-600/30 text-indigo-300"></span>
+            <span id="detail-secret-badge" class="hidden text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">🔒 비밀글</span>
+          </div>
           <h3 id="detail-title" class="text-lg font-bold text-white mt-1"></h3>
           <p id="detail-meta" class="text-xs text-slate-400 mt-1"></p>
         </div>
