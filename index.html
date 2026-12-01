@@ -141,14 +141,15 @@
         </button>
       </div>
 
-      <div class="flex gap-2 text-xs">
-        <button id="cat-all" onclick="filterPosts('전체')" class="post-cat-btn px-3 py-1.5 rounded-full bg-indigo-600 text-white">전체</button>
-        <button id="cat-free" onclick="filterPosts('자유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">자유</button>
-        <button id="cat-analysis" onclick="filterPosts('분석공유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">분석공유</button>
-        <button id="cat-win" onclick="filterPosts('적중인증')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">적중인증</button>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <button id="cat-all" data-cat="전체" onclick="filterPosts('전체')" class="post-cat-btn px-3 py-1.5 rounded-full bg-indigo-600 text-white">전체</button>
+        <button id="cat-notice" data-cat="공지" onclick="filterPosts('공지')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">📢 공지</button>
+        <button id="cat-free" data-cat="자유" onclick="filterPosts('자유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">자유</button>
+        <button id="cat-analysis" data-cat="분석공유" onclick="filterPosts('분석공유')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">분석공유</button>
+        <button id="cat-win" data-cat="적중인증" onclick="filterPosts('적중인증')" class="post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">적중인증</button>
       </div>
 
-      <div id="board-list" class="bg-slate-900 border border-slate-800 rounded-xl divide-y divide-slate-800"></div>
+      <div id="board-list" class="bg-slate-900 border border-slate-800 rounded-xl divide-y divide-slate-800 overflow-hidden"></div>
     </section>
   </main>
 
@@ -177,20 +178,47 @@
 
   <!-- 글쓰기 모달 -->
   <div id="post-modal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center">
         <h3 id="post-modal-title" class="text-lg font-bold text-white">새 게시글 작성</h3>
         <button onclick="closePostModal()" class="text-slate-400 hover:text-white">✕</button>
       </div>
       <div class="space-y-3">
         <select id="post-category" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <option id="post-opt-notice" value="공지" class="hidden">📢 공지사항</option>
           <option id="post-opt-free" value="자유">자유</option>
           <option id="post-opt-analysis" value="분석공유">분석공유</option>
           <option id="post-opt-win" value="적중인증">적중인증</option>
         </select>
         <input id="post-title" type="text" placeholder="제목을 입력하세요" maxlength="80" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
         <textarea id="post-content" rows="5" placeholder="내용을 입력하세요 (불법 사이트 홍보/도배 금지)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
-        <button id="btn-post-submit" onclick="submitPost()" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">등록하기</button>
+
+        <!-- 대용량 첨부파일 선택 영역 -->
+        <div class="bg-slate-800/60 border border-slate-700 rounded-lg p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="lbl-post-files" class="text-xs text-slate-300">📎 첨부파일 (최대 3개, 각 300MB 이하 · 자동분할)</span>
+            <label for="post-files" id="btn-choose-files" class="cursor-pointer px-3 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-xs text-white font-medium">
+              파일 선택
+            </label>
+            <input id="post-files" type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime,.pdf,.txt,.csv,.xlsx,.xls,.doc,.docx,.ppt,.pptx,.zip,.7z,.rar" onchange="handleFileSelect(event)" class="hidden" />
+          </div>
+          <div id="post-file-list" class="space-y-1.5 text-xs"></div>
+
+          <!-- 외부 링크 첨부 (초대용량용 선택 입력) -->
+          <input id="post-external-url" type="url" placeholder="🔗 외부 대용량 링크 (구글드라이브 등, 선택)" class="w-full bg-slate-900/80 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500" />
+
+          <!-- 업로드 진행률 바 -->
+          <div id="post-upload-progress-wrap" class="hidden space-y-1 pt-1">
+            <div class="flex justify-between text-[11px] text-indigo-300">
+              <span id="post-upload-progress-text">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="post-upload-progress-bar" class="h-full bg-indigo-500 transition-all duration-150" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-post-submit" onclick="submitPost()" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold">등록하기</button>
       </div>
     </div>
   </div>
@@ -208,6 +236,13 @@
       </div>
       <div class="p-5 overflow-y-auto space-y-5 flex-1">
         <p id="detail-content" class="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed"></p>
+
+        <!-- 첨부파일 표시 영역 -->
+        <div id="detail-attachments" class="hidden space-y-2.5 border-t border-slate-800 pt-4">
+          <h4 id="lbl-detail-attachments" class="text-xs font-semibold text-slate-300">📎 첨부파일</h4>
+          <div id="detail-attachments-list" class="space-y-2"></div>
+        </div>
+
         <div id="detail-actions" class="flex justify-end"></div>
 
         <div class="border-t border-slate-800 pt-4 space-y-3">
