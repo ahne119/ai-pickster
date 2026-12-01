@@ -1,7 +1,12 @@
 // ================= Supabase 설정 =================
-// Supabase 대시보드 > Settings > API 에서 Project URL 과 anon public 키를 복사해 넣으세요.
 const SUPABASE_URL = "https://gffpfxbogevyecydmdim.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_K5cV3hYlPLNGT4_wqJ4_IA_HZnmB5GO";
+const ATTACHMENT_BUCKET = "pickster-attachments";
+
+const MAX_FILES = 3;
+const CHUNK_SIZE_BYTES = 35 * 1024 * 1024;     // 35MB 단위 자동 분할 (Supabase 50MB 제한 우회)
+const MAX_FILE_SIZE_BYTES = 300 * 1024 * 1024; // 파일당 최대 300MB (필요 시 더 높일 수 있음)
+const BLOCKED_EXTENSIONS = ["exe", "bat", "cmd", "sh", "msi", "js", "html", "htm", "svg", "php"];
 // =================================================
 
 const isConfigured =
@@ -10,10 +15,19 @@ const sb = isConfigured
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
-// 스팸 필터링 키워드 (필요에 따라 추가)
 const SPAM_WORDS = ["사설", "충전", "보증업체", "카톡문의", "텔레문의", "토토사이트"];
 
+function getInitialLang() {
+  const urlLang = new URLSearchParams(window.location.search).get("lang");
+  if (urlLang === "en" || urlLang === "ko") return urlLang;
+  const saved = localStorage.getItem("pickster_lang");
+  if (saved === "en" || saved === "ko") return saved;
+  return (navigator.language || "").toLowerCase().startsWith("ko") ? "ko" : "en";
+}
+
 let state = {
+  lang: getInitialLang(),
+  activeTab: "dashboard",
   analyses: [],
   schedules: [],
   bets: [],
@@ -24,72 +38,288 @@ let state = {
   profile: null,
   isSignUpMode: false,
   currentPostId: null,
+  selectedFiles: [],
 };
 
-// 데모 데이터 (Supabase 연결 전 미리보기용)
-const DEMO_DATA = {
-  analyses: [
-    {
-      match_id: "NBA_DEMO_1",
-      sport: "🏀 NBA",
-      is_soccer: false,
-      kickoff_kst: "2026-11-26 (목) 12:00 KST",
-      home_team: "LAL",
-      away_team: "GSW",
-      pred_summary: "GSW 112.4 - 118.1 LAL",
-      home_prob: 69.2,
-      draw_prob: null,
-      away_prob: 30.8,
-      home_odd: 1.58,
-      draw_odd: null,
-      away_odd: 2.45,
-      pick_label: "LAL 승",
-      pick_prob: 69.2,
-      pick_ev: 9.3,
-      tier: 3,
-      conf_label: "⭐⭐⭐ (주력)",
-      extra_info: "예상 총득점 230.5점 | 예상핸디 LAL -5.7",
-      reasons: "• 공수마진(NetRtg) LAL 우위 (+5.2 vs +0.8)\n• 원정 GSW 백투백(연전) 피로도\n• 최근 5경기: GSW(WLWLL) vs LAL(WWWWL)",
-    },
-    {
-      match_id: "SOC_DEMO_1",
-      sport: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL",
-      is_soccer: true,
-      kickoff_kst: "2026-11-26 (목) 05:00 KST",
-      home_team: "Arsenal",
-      away_team: "Chelsea",
-      pred_summary: "기대득점 Arsenal 1.95골 vs Chelsea 1.02골",
-      home_prob: 60.5,
-      draw_prob: 22.1,
-      away_prob: 17.4,
-      home_odd: 1.75,
-      draw_odd: 3.8,
-      away_odd: 4.5,
-      pick_label: "Arsenal 홈 승",
-      pick_prob: 60.5,
-      pick_ev: 5.9,
-      tier: 3,
-      conf_label: "⭐⭐⭐ (주력)",
-      extra_info: "2.5 오버 추천 (59.4%) | 유력 스코어: 2:1 (10.8%), 1:0 (9.5%)",
-      reasons: "• 최근 5경기: 홈 Arsenal(WWWDW) vs 원정 Chelsea(WDLLW)",
-    },
-  ],
-  schedules: [
-    { kickoff_kst: "2026-11-26 (목) 05:00 KST", sport_tag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL", matchup: "[홈] Arsenal vs [원정] Chelsea", badge: "예정" },
-    { kickoff_kst: "2026-11-26 (목) 12:00 KST", sport_tag: "🏀 NBA", matchup: "[원정] GSW(10-7) @ [홈] LAL(13-4)", badge: "예정" },
-  ],
-  bets: [
-    { bet_id: "1", sport: "🏀 NBA", match: "BOS @ MIA", pick_label: "BOS 승", odd: 1.62, ev_pct: 6.4, stake: 10000, status: "WON", profit: 6200, tier: 3, kickoff_kst: "2026-11-24 09:30 KST" },
-    { bet_id: "2", sport: "🇪🇸 라리가", match: "Real Madrid vs Sevilla", pick_label: "Real Madrid 홈 승", odd: 1.45, ev_pct: 3.1, stake: 10000, status: "WON", profit: 4500, tier: 3, kickoff_kst: "2026-11-24 05:00 KST" },
-    { bet_id: "3", sport: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL", match: "Arsenal vs Chelsea", pick_label: "Arsenal 홈 승", odd: 1.75, ev_pct: 5.9, stake: 10000, status: "PENDING", profit: 0, tier: 3, kickoff_kst: "2026-11-26 05:00 KST" },
-  ],
-  posts: [
-    { id: 1, category: "분석공유", title: "오늘 LAL vs GSW 부상자 명단 공유합니다", content: "GSW 백투백이라 주전 일부 휴식 가능성 있다네요. AI 픽대로 LAL 승이 좋아 보입니다!", author_name: "농구팬", created_at: "2026-11-25T10:00:00Z", user_id: "demo" },
-    { id: 2, category: "적중인증", title: "어제 AI 주력픽 2연승 달달하네요", content: "가상배팅이랑 같이 참고 중인데 최근 주력픽 적중률 좋네요 ㅎㅎ", author_name: "픽스터러버", created_at: "2026-11-25T08:30:00Z", user_id: "demo" },
-  ],
+// ================= 다국어 사전 =================
+const I18N = {
+  ko: {
+    pageTitle: "AI 스포츠 픽스터 대시보드",
+    hdrTitle: "AI 스포츠 픽스터",
+    hdrSub: "NBA & 유럽축구 통계 분석 · 가상배팅",
+    tabDashboard: "📊 AI 분석",
+    tabSchedule: "📅 경기일정",
+    tabLedger: "💵 가상배팅",
+    tabBoard: "💬 게시판",
+    langBtn: "🇺🇸 EN",
+    loginJoin: "로그인 / 가입",
+    logout: "로그아웃",
+    adminBadge: "관리자",
+    memberDefault: "회원",
+    kpiHitrate: "전체 적중률",
+    kpiProfit: "누적 순수익 (1만원 기준)",
+    kpiRoi: "누적 수익률 (ROI)",
+    kpiRoiSub: "배팅 대비 수익률",
+    kpiTier3: "⭐⭐⭐ 주력 픽 성적",
+    bestPicksTitle: "🏆 오늘의 AI 픽스터 BEST PICKS",
+    noBestPicks: "현재 추천 기준에 부합하는 예정 경기가 없습니다.",
+    analysesTitle: "🔍 경기별 상세 분석",
+    filterAll: "전체",
+    filterNba: "🏀 NBA",
+    filterSoccer: "⚽ 유럽축구",
+    noAnalyses: "표시할 분석 경기가 없습니다.",
+    scheduleTitle: "📅 향후 통합 경기 일정 (KST)",
+    noSchedule: "예정된 경기 일정이 없습니다.",
+    ledgerTitle: "💵 가상 배팅 장부 (1경기 10,000원 기준)",
+    optAll: "전체 상태",
+    optPending: "대기중 (PENDING)",
+    optWon: "적중 (WON)",
+    optLost: "미적 (LOST)",
+    thSport: "종목",
+    thMatch: "경기",
+    thPick: "AI 픽",
+    thOdd: "배당 / EV",
+    thResult: "결과",
+    thProfit: "손익",
+    thTime: "일시",
+    noBets: "배팅 내역이 없습니다.",
+    badgeWon: "✅ 적중",
+    badgeLost: "❌ 미적",
+    badgeRefund: "↩️ 취소",
+    badgePending: "⏳ 대기",
+    boardTitle: "💬 픽 공유 & 자유 게시판",
+    boardSub: "부상자 소식, 라인업 정보, 경기 의견을 자유롭게 나눠보세요. (불법 홍보글 즉시 삭제)",
+    writePost: "✏️ 글쓰기",
+    catAll: "전체",
+    catNotice: "📢 공지",
+    catFree: "자유",
+    catAnalysis: "분석공유",
+    catWin: "적중인증",
+    optNotice: "📢 공지사항 (관리자 전용)",
+    noPosts: "등록된 게시글이 없습니다.",
+    viewMore: "보기 ›",
+    footer: "본 사이트의 분석은 통계 모델 기반 참고 자료이며, 가상 배팅 시뮬레이션 결과는 실제 수익을 보장하지 않습니다.",
+    loginTitle: "로그인",
+    signupTitle: "회원가입",
+    loginBtn: "로그인",
+    signupBtn: "가입하기",
+    toSignup: "계정이 없으신가요? 회원가입",
+    toLogin: "이미 계정이 있으신가요? 로그인",
+    phNick: "닉네임 (회원가입 시)",
+    phEmail: "이메일",
+    phPw: "비밀번호 (6자 이상)",
+    postModalTitle: "새 게시글 작성",
+    phPostTitle: "제목을 입력하세요",
+    phPostContent: "내용을 입력하세요 (불법 사이트 홍보/도배 금지)",
+    postSubmit: "등록하기",
+    postUploading: "업로드 및 등록 중...",
+    attachLabel: "📎 첨부파일 (최대 3개, 각 300MB 이하 · 자동분할)",
+    attachBtn: "파일 선택",
+    phExtUrl: "🔗 외부 대용량 링크 (구글드라이브 등, 선택)",
+    detailAttachTitle: "📎 첨부파일",
+    downloadLbl: "다운로드",
+    downloadingLbl: "병합 다운로드 중",
+    openLinkLbl: "링크 열기",
+    fileLimitErr: "첨부파일은 최대 3개까지 등록할 수 있습니다.",
+    fileSizeErr: "파일 크기가 300MB를 초과했습니다: ",
+    fileTypeErr: "보안상 업로드할 수 없는 파일 형식입니다: ",
+    invalidUrlErr: "외부 링크는 http:// 또는 https:// 로 시작해야 합니다.",
+    adminOnlyErr: "공지사항은 관리자만 작성할 수 있습니다.",
+    commentsTitle: "💬 댓글",
+    phComment: "댓글을 입력하세요...",
+    commentSubmit: "등록",
+    noComments: "아직 댓글이 없습니다.",
+    deletePost: "게시글 삭제",
+    deleteComment: "삭제",
+    homeLbl: "홈",
+    awayLbl: "원정",
+    drawLbl: "무",
+    oddsLbl: "💰 배당:",
+    confirmDelete: "정말 삭제하시겠습니까?",
+  },
+  en: {
+    pageTitle: "AI Sports Pickster Dashboard",
+    hdrTitle: "AI Sports Pickster",
+    hdrSub: "NBA & European Soccer Analytics · Virtual Tracker",
+    tabDashboard: "📊 AI Picks",
+    tabSchedule: "📅 Schedule",
+    tabLedger: "💵 Tracker",
+    tabBoard: "💬 Forum",
+    langBtn: "🇰🇷 KR",
+    loginJoin: "Sign In / Up",
+    logout: "Sign Out",
+    adminBadge: "Admin",
+    memberDefault: "Member",
+    kpiHitrate: "Overall Win Rate",
+    kpiProfit: "Net Profit (1u = ₩10k)",
+    kpiRoi: "Total ROI",
+    kpiRoiSub: "Return on Investment",
+    kpiTier3: "⭐⭐⭐ Top Picks Record",
+    bestPicksTitle: "🏆 Today's AI BEST PICKS",
+    noBestPicks: "No upcoming games currently meet the pick criteria.",
+    analysesTitle: "🔍 Match Predictions & Breakdown",
+    filterAll: "All",
+    filterNba: "🏀 NBA",
+    filterSoccer: "⚽ Soccer",
+    noAnalyses: "No upcoming match analyses available.",
+    scheduleTitle: "📅 Upcoming Schedule (KST)",
+    noSchedule: "No upcoming matches scheduled.",
+    ledgerTitle: "💵 Virtual Betting Ledger (1u = 10,000 KRW)",
+    optAll: "All Status",
+    optPending: "Pending",
+    optWon: "Won",
+    optLost: "Lost",
+    thSport: "League",
+    thMatch: "Matchup",
+    thPick: "AI Pick",
+    thOdd: "Odds / EV",
+    thResult: "Result",
+    thProfit: "Profit",
+    thTime: "Kickoff",
+    noBets: "No betting records found.",
+    badgeWon: "✅ WON",
+    badgeLost: "❌ LOST",
+    badgeRefund: "↩️ REFUND",
+    badgePending: "⏳ PENDING",
+    boardTitle: "💬 Community & Pick Forum",
+    boardSub: "Share injury news, lineups, and match thoughts. (Spam links will be removed)",
+    writePost: "✏️ New Post",
+    catAll: "All",
+    catNotice: "📢 Notice",
+    catFree: "General",
+    catAnalysis: "Analysis",
+    catWin: "Wins",
+    optNotice: "📢 Notice (Admin Only)",
+    noPosts: "No posts yet.",
+    viewMore: "Open ›",
+    footer: "All predictions are statistical model outputs for informational purposes only. Virtual tracking does not guarantee future results.",
+    loginTitle: "Sign In",
+    signupTitle: "Create Account",
+    loginBtn: "Sign In",
+    signupBtn: "Sign Up",
+    toSignup: "Don't have an account? Sign Up",
+    toLogin: "Already have an account? Sign In",
+    phNick: "Nickname (for Sign Up)",
+    phEmail: "Email",
+    phPw: "Password (6+ chars)",
+    postModalTitle: "Create New Post",
+    phPostTitle: "Enter title",
+    phPostContent: "Write your post (No spam or promotional links)",
+    postSubmit: "Publish",
+    postUploading: "Uploading & Publishing...",
+    attachLabel: "📎 Attachments (Max 3 files, 300MB each · Auto-chunked)",
+    attachBtn: "Choose Files",
+    phExtUrl: "🔗 External large file link (Google Drive, etc., optional)",
+    detailAttachTitle: "📎 Attachments",
+    downloadLbl: "Download",
+    downloadingLbl: "Merging chunks",
+    openLinkLbl: "Open Link",
+    fileLimitErr: "You can attach up to 3 files.",
+    fileSizeErr: "File exceeds 300MB limit: ",
+    fileTypeErr: "Unsupported file type: ",
+    invalidUrlErr: "External URL must start with http:// or https://",
+    adminOnlyErr: "Only administrators can publish notices.",
+    commentsTitle: "💬 Comments",
+    phComment: "Write a comment...",
+    commentSubmit: "Post",
+    noComments: "No comments yet.",
+    deletePost: "Delete Post",
+    deleteComment: "Delete",
+    homeLbl: "Home",
+    awayLbl: "Away",
+    drawLbl: "Draw",
+    oddsLbl: "💰 Avg Odds:",
+    confirmDelete: "Are you sure you want to delete this?",
+  },
 };
 
-// XSS 방지를 위한 HTML 이스케이프 함수
+function t(key) {
+  return I18N[state.lang][key] || key;
+}
+
+function localizeText(str) {
+  if (!str) return "";
+  if (state.lang === "ko") return str;
+  return String(str)
+    .replaceAll("라리가", "La Liga")
+    .replaceAll("분데스리가", "Bundesliga")
+    .replaceAll("세리에 A", "Serie A")
+    .replaceAll("챔피언스리그", "Champions League")
+    .replaceAll("(월)", "(Mon)").replaceAll("(화)", "(Tue)").replaceAll("(수)", "(Wed)")
+    .replaceAll("(목)", "(Thu)").replaceAll("(금)", "(Fri)").replaceAll("(토)", "(Sat)").replaceAll("(일)", "(Sun)")
+    .replaceAll("⭐⭐⭐ (주력)", "⭐⭐⭐ (High Conf)")
+    .replaceAll("⭐⭐ (일반)", "⭐⭐ (Standard)")
+    .replaceAll("⭐ (박빙/패스권장)", "⭐ (Toss-up/Pass)")
+    .replaceAll("⭐ (박빙)", "⭐ (Toss-up)")
+    .replaceAll("(박빙 ⭐)", "(Toss-up ⭐)")
+    .replaceAll("[승무패 패스 권장 - 이변 주의 ⭐]", "[Pass Recommended - Upset Alert ⭐]")
+    .replaceAll("승/무 (1X) 추천", "1X (Win/Draw)")
+    .replaceAll("무/패 (X2) 추천", "X2 (Draw/Away)")
+    .replaceAll("(홈 승)", "(Home Win)")
+    .replaceAll("(원정 승)", "(Away Win)")
+    .replaceAll(" 홈 승", " Home Win")
+    .replaceAll(" 원정 승", " Away Win")
+    .replaceAll("무승부 (무승부)", "Draw")
+    .replaceAll("무승부", "Draw")
+    .replaceAll(" 승", " Win")
+    .replaceAll("기대득점 ", "xG: ")
+    .replaceAll("골 vs ", " vs ")
+    .replaceAll("골", "")
+    .replaceAll("예상 총득점 ", "Proj. Total ")
+    .replaceAll("점 | 예상핸디 ", " pts | Proj. Spread ")
+    .replaceAll("점 (", " pts (")
+    .replaceAll("점", " pts")
+    .replaceAll("득실점 백업모델", "PPG Model")
+    .replaceAll("예상 페이스 ", "Pace ")
+    .replaceAll("2.5 오버 추천", "Over 2.5")
+    .replaceAll("2.5 언더 추천", "Under 2.5")
+    .replaceAll("기준점 2.5 관망 (오버", "O/U 2.5 Watch (Over")
+    .replaceAll("양팀 득점 높음", "BTTS Likely")
+    .replaceAll("양팀 득점", "BTTS")
+    .replaceAll("유력:", "Top Scores:")
+    .replaceAll("• 평균 득실점 마진 ", "• PPG Margin: ")
+    .replaceAll("• 공수마진(NetRtg) ", "• NetRtg: ")
+    .replaceAll(" 우위 ", " edge ")
+    .replaceAll(" 호각세 ", " even ")
+    .replaceAll("• ⚠️ 백투백(연전) 피로도:", "• ⚠️ B2B Fatigue:")
+    .replaceAll("• 최근 경기 흐름:", "• Recent Form:")
+    .replaceAll("• 최근 5경기:", "• Last 5:")
+    .replaceAll("[홈] ", "[H] ")
+    .replaceAll("[원정] ", "[A] ")
+    .replaceAll("홈 ", "Home ")
+    .replaceAll("원정 ", "Away ")
+    .replaceAll("정보없음", "N/A")
+    .replaceAll("기록없음", "N/A")
+    .replaceAll("예정", "Scheduled")
+    .replaceAll("진행중", "Live")
+    .replaceAll("종료", "Final")
+    .replaceAll("취소", "Cancelled");
+}
+
+function localizeCategory(cat) {
+  if (state.lang === "ko") {
+    return cat === "공지" ? "📌 공지" : cat;
+  }
+  const map = { "전체": "All", "자유": "General", "분석공유": "Analysis", "적중인증": "Wins", "공지": "📌 Notice" };
+  return map[cat] || cat;
+}
+
+function formatMoneyOrUnits(krwAmount, showPlus = true) {
+  const num = Number(krwAmount || 0);
+  if (state.lang === "ko") {
+    return `${showPlus && num >= 0 ? "+" : ""}${num.toLocaleString()}원`;
+  }
+  const units = (num / 10000).toFixed(2);
+  return `${showPlus && num >= 0 ? "+" : ""}${units}u`;
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function escapeHtml(str) {
   if (!str) return "";
   return String(str)
@@ -100,14 +330,10 @@ function escapeHtml(str) {
     .replaceAll("'", "&#039;");
 }
 
-// 초기화
 document.addEventListener("DOMContentLoaded", async () => {
+  applyStaticI18n();
   if (!sb) {
     document.getElementById("demo-banner").classList.remove("hidden");
-    state.analyses = DEMO_DATA.analyses;
-    state.schedules = DEMO_DATA.schedules;
-    state.bets = DEMO_DATA.bets;
-    state.posts = DEMO_DATA.posts;
     renderAll();
     return;
   }
@@ -118,6 +344,86 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   await fetchAllData();
 });
+
+function toggleLang() {
+  state.lang = state.lang === "ko" ? "en" : "ko";
+  localStorage.setItem("pickster_lang", state.lang);
+  applyStaticI18n();
+  renderAuthArea();
+  renderAll();
+}
+
+function applyStaticI18n() {
+  document.title = t("pageTitle");
+  document.documentElement.lang = state.lang;
+  document.getElementById("hdr-title").textContent = t("hdrTitle");
+  document.getElementById("hdr-sub").textContent = t("hdrSub");
+  document.getElementById("tab-dashboard").textContent = t("tabDashboard");
+  document.getElementById("tab-schedule").textContent = t("tabSchedule");
+  document.getElementById("tab-ledger").textContent = t("tabLedger");
+  document.getElementById("tab-board").textContent = t("tabBoard");
+  document.getElementById("lang-toggle-btn").textContent = t("langBtn");
+
+  document.getElementById("kpi-lbl-hitrate").textContent = t("kpiHitrate");
+  document.getElementById("kpi-lbl-profit").textContent = t("kpiProfit");
+  document.getElementById("kpi-lbl-roi").textContent = t("kpiRoi");
+  document.getElementById("kpi-lbl-roi-sub").textContent = t("kpiRoiSub");
+  document.getElementById("kpi-lbl-tier3").textContent = t("kpiTier3");
+
+  document.getElementById("lbl-best-picks").textContent = t("bestPicksTitle");
+  document.getElementById("lbl-analyses").textContent = t("analysesTitle");
+  document.getElementById("filter-all").textContent = t("filterAll");
+  document.getElementById("filter-nba").textContent = t("filterNba");
+  document.getElementById("filter-soccer").textContent = t("filterSoccer");
+
+  document.getElementById("lbl-schedule-title").textContent = t("scheduleTitle");
+  document.getElementById("lbl-ledger-title").textContent = t("ledgerTitle");
+  document.getElementById("opt-all").textContent = t("optAll");
+  document.getElementById("opt-pending").textContent = t("optPending");
+  document.getElementById("opt-won").textContent = t("optWon");
+  document.getElementById("opt-lost").textContent = t("optLost");
+  document.getElementById("th-sport").textContent = t("thSport");
+  document.getElementById("th-match").textContent = t("thMatch");
+  document.getElementById("th-pick").textContent = t("thPick");
+  document.getElementById("th-odd").textContent = t("thOdd");
+  document.getElementById("th-result").textContent = t("thResult");
+  document.getElementById("th-profit").textContent = t("thProfit");
+  document.getElementById("th-time").textContent = t("thTime");
+
+  document.getElementById("lbl-board-title").textContent = t("boardTitle");
+  document.getElementById("lbl-board-sub").textContent = t("boardSub");
+  document.getElementById("btn-write-post").textContent = t("writePost");
+  document.getElementById("cat-all").textContent = t("catAll");
+  document.getElementById("cat-notice").textContent = t("catNotice");
+  document.getElementById("cat-free").textContent = t("catFree");
+  document.getElementById("cat-analysis").textContent = t("catAnalysis");
+  document.getElementById("cat-win").textContent = t("catWin");
+  document.getElementById("footer-disclaimer").textContent = t("footer");
+
+  document.getElementById("auth-modal-title").textContent = state.isSignUpMode ? t("signupTitle") : t("loginTitle");
+  document.getElementById("btn-auth-submit").textContent = state.isSignUpMode ? t("signupBtn") : t("loginBtn");
+  document.getElementById("btn-toggle-auth-mode").textContent = state.isSignUpMode ? t("toLogin") : t("toSignup");
+  document.getElementById("login-nickname").placeholder = t("phNick");
+  document.getElementById("login-email").placeholder = t("phEmail");
+  document.getElementById("login-password").placeholder = t("phPw");
+
+  document.getElementById("post-modal-title").textContent = t("postModalTitle");
+  document.getElementById("post-opt-notice").textContent = t("optNotice");
+  document.getElementById("post-opt-free").textContent = t("catFree");
+  document.getElementById("post-opt-analysis").textContent = t("catAnalysis");
+  document.getElementById("post-opt-win").textContent = t("catWin");
+  document.getElementById("post-title").placeholder = t("phPostTitle");
+  document.getElementById("post-content").placeholder = t("phPostContent");
+  document.getElementById("lbl-post-files").textContent = t("attachLabel");
+  document.getElementById("btn-choose-files").textContent = t("attachBtn");
+  document.getElementById("post-external-url").placeholder = t("phExtUrl");
+  document.getElementById("btn-post-submit").textContent = t("postSubmit");
+  document.getElementById("lbl-detail-attachments").textContent = t("detailAttachTitle");
+
+  document.getElementById("lbl-comments-title").textContent = t("commentsTitle");
+  document.getElementById("comment-input").placeholder = t("phComment");
+  document.getElementById("btn-comment-submit").textContent = t("commentSubmit");
+}
 
 async function syncAuthUser() {
   const { data } = await sb.auth.getUser();
@@ -130,7 +436,7 @@ async function syncAuthUser() {
       .eq("id", state.user.id)
       .single();
     state.profile = prof || {
-      nickname: state.user.email?.split("@")[0] || "회원",
+      nickname: state.user.email?.split("@")[0] || t("memberDefault"),
       is_admin: false,
     };
   }
@@ -139,18 +445,12 @@ async function syncAuthUser() {
 
 async function fetchAllData() {
   const cutoffIso = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
-
   const [anRes, scRes, betRes, postRes] = await Promise.all([
     sb.from("pickster_match_analyses").select("*").gte("kickoff_iso", cutoffIso).order("kickoff_iso", { ascending: true }),
     sb.from("pickster_schedules").select("*").gte("kickoff_iso", cutoffIso).order("kickoff_iso", { ascending: true }),
     sb.from("pickster_virtual_bets").select("*").order("placed_at_kst", { ascending: false }),
     sb.from("pickster_posts").select("*").order("created_at", { ascending: false }).limit(50),
   ]);
-
-  if (anRes.error) console.error("분석 데이터 조회 오류:", anRes.error);
-  if (scRes.error) console.error("일정 데이터 조회 오류:", scRes.error);
-  if (betRes.error) console.error("장부 데이터 조회 오류:", betRes.error);
-  if (postRes.error) console.error("게시판 데이터 조회 오류:", postRes.error);
 
   state.analyses = anRes.data || [];
   state.schedules = scRes.data || [];
@@ -168,20 +468,18 @@ function renderAll() {
   renderBoard();
 }
 
-// 탭 전환
 function switchTab(tabName) {
+  state.activeTab = tabName;
   ["dashboard", "schedule", "ledger", "board"].forEach((name) => {
     document.getElementById(`sec-${name}`).classList.toggle("hidden", name !== tabName);
     const btn = document.getElementById(`tab-${name}`);
-    if (name === tabName) {
-      btn.className = "nav-btn px-3 py-1.5 rounded-lg font-medium bg-indigo-600 text-white";
-    } else {
-      btn.className = "nav-btn px-3 py-1.5 rounded-lg font-medium text-slate-300 hover:bg-slate-800";
-    }
+    btn.className =
+      name === tabName
+        ? "nav-btn px-3 py-1.5 rounded-lg font-medium bg-indigo-600 text-white"
+        : "nav-btn px-3 py-1.5 rounded-lg font-medium text-slate-300 hover:bg-slate-800";
   });
 }
 
-// KPI 계산 및 렌더링
 function renderKPIs() {
   const settled = state.bets.filter((b) => b.status === "WON" || b.status === "LOST");
   const pending = state.bets.filter((b) => b.status === "PENDING");
@@ -202,15 +500,18 @@ function renderKPIs() {
   const t3Roi = t3Stake > 0 ? ((t3Profit / t3Stake) * 100).toFixed(1) : "0.0";
 
   document.getElementById("kpi-hitrate").textContent = `${hitRate}%`;
-  document.getElementById("kpi-record").textContent = `${total}전 ${wins}승 ${losses}패`;
+  document.getElementById("kpi-record").textContent =
+    state.lang === "ko" ? `${total}전 ${wins}승 ${losses}패` : `${wins}W - ${losses}L (${total} settled)`;
 
   const profitEl = document.getElementById("kpi-profit");
-  profitEl.textContent = `${netProfit >= 0 ? "+" : ""}${netProfit.toLocaleString()}원`;
+  profitEl.textContent = formatMoneyOrUnits(netProfit, true);
   profitEl.className = `text-2xl font-bold mt-1 ${netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`;
 
-  document.getElementById("kpi-pending").textContent = `대기중 ${pending.length}건`;
+  document.getElementById("kpi-pending").textContent =
+    state.lang === "ko" ? `대기중 ${pending.length}건` : `${pending.length} pending`;
   document.getElementById("kpi-roi").textContent = `${Number(roi) >= 0 ? "+" : ""}${roi}%`;
-  document.getElementById("kpi-tier3").textContent = `${t3Wins}승 ${t3Total - t3Wins}패`;
+  document.getElementById("kpi-tier3").textContent =
+    state.lang === "ko" ? `${t3Wins}승 ${t3Total - t3Wins}패` : `${t3Wins}W - ${t3Total - t3Wins}L`;
   document.getElementById("kpi-tier3-roi").textContent = `ROI ${Number(t3Roi) >= 0 ? "+" : ""}${t3Roi}%`;
 }
 
@@ -222,7 +523,7 @@ function renderBestPicks() {
     .slice(0, 8);
 
   if (picks.length === 0) {
-    container.innerHTML = `<p class="text-slate-400">현재 추천 기준에 부합하는 예정 경기가 없습니다.</p>`;
+    container.innerHTML = `<p class="text-slate-400">${t("noBestPicks")}</p>`;
     return;
   }
 
@@ -235,14 +536,14 @@ function renderBestPicks() {
       return `
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/50 border border-slate-800 rounded-lg px-3 py-2.5">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200">${escapeHtml(p.sport)}</span>
+          <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-200">${escapeHtml(localizeText(p.sport))}</span>
           <span class="font-medium text-white">${escapeHtml(p.away_team)} vs ${escapeHtml(p.home_team)}</span>
-          <span class="text-indigo-400 font-semibold">👉 ${escapeHtml(p.pick_label)} (${Number(p.pick_prob).toFixed(1)}%)</span>
+          <span class="text-indigo-400 font-semibold">👉 ${escapeHtml(localizeText(p.pick_label))} (${Number(p.pick_prob).toFixed(1)}%)</span>
         </div>
         <div class="flex items-center gap-2 text-xs">
           ${evBadge}
-          <span class="text-amber-300">${escapeHtml(p.conf_label)}</span>
-          <span class="text-slate-400">${escapeHtml(p.kickoff_kst)}</span>
+          <span class="text-amber-300">${escapeHtml(localizeText(p.conf_label))}</span>
+          <span class="text-slate-400">${escapeHtml(localizeText(p.kickoff_kst))}</span>
         </div>
       </div>`;
     })
@@ -270,7 +571,7 @@ function renderAnalyses() {
   });
 
   if (filtered.length === 0) {
-    grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 bg-slate-900 border border-slate-800 rounded-xl">표시할 분석 경기가 없습니다.</div>`;
+    grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 bg-slate-900 border border-slate-800 rounded-xl">${t("noAnalyses")}</div>`;
     return;
   }
 
@@ -281,27 +582,30 @@ function renderAnalyses() {
       const aProb = Number(a.away_prob || 0).toFixed(1);
 
       const oddStr = a.home_odd
-        ? `💰 배당: ${a.is_soccer ? `홈 ${Number(a.home_odd).toFixed(2)} | 무 ${a.draw_odd ? Number(a.draw_odd).toFixed(2) : "-"} | 원정 ${Number(a.away_odd).toFixed(2)}` : `원정 ${Number(a.away_odd).toFixed(2)} | 홈 ${Number(a.home_odd).toFixed(2)}`}`
+        ? `${t("oddsLbl")} ${
+            a.is_soccer
+              ? `${t("homeLbl")} ${Number(a.home_odd).toFixed(2)} | ${t("drawLbl")} ${a.draw_odd ? Number(a.draw_odd).toFixed(2) : "-"} | ${t("awayLbl")} ${Number(a.away_odd).toFixed(2)}`
+              : `${t("awayLbl")} ${Number(a.away_odd).toFixed(2)} | ${t("homeLbl")} ${Number(a.home_odd).toFixed(2)}`
+          }`
         : "";
 
       return `
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3 flex flex-col justify-between">
         <div class="space-y-3">
           <div class="flex items-center justify-between text-xs">
-            <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-medium">${escapeHtml(a.sport)}</span>
-            <span class="text-slate-400">${escapeHtml(a.kickoff_kst)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-medium">${escapeHtml(localizeText(a.sport))}</span>
+            <span class="text-slate-400">${escapeHtml(localizeText(a.kickoff_kst))}</span>
           </div>
           <div>
-            <h3 class="text-base font-bold text-white">${escapeHtml(a.home_team)} (홈) vs ${escapeHtml(a.away_team)} (원정)</h3>
-            <p class="text-xs text-indigo-300 mt-0.5">${escapeHtml(a.pred_summary)}</p>
+            <h3 class="text-base font-bold text-white">${escapeHtml(a.home_team)} (${t("homeLbl")}) vs ${escapeHtml(a.away_team)} (${t("awayLbl")})</h3>
+            <p class="text-xs text-indigo-300 mt-0.5">${escapeHtml(localizeText(a.pred_summary))}</p>
           </div>
 
-          <!-- 승률 바 -->
           <div class="space-y-1">
             <div class="flex justify-between text-[11px] text-slate-300">
-              <span>홈 ${hProb}%</span>
-              ${dProb !== null ? `<span>무 ${dProb}%</span>` : ""}
-              <span>원정 ${aProb}%</span>
+              <span>${t("homeLbl")} ${hProb}%</span>
+              ${dProb !== null ? `<span>${t("drawLbl")} ${dProb}%</span>` : ""}
+              <span>${t("awayLbl")} ${aProb}%</span>
             </div>
             <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-800">
               <div style="width:${hProb}%" class="bg-indigo-500"></div>
@@ -311,13 +615,13 @@ function renderAnalyses() {
           </div>
 
           ${oddStr ? `<p class="text-xs text-slate-300">${oddStr}</p>` : ""}
-          <p class="text-xs text-slate-400">${escapeHtml(a.extra_info)}</p>
-          <pre class="text-xs text-slate-400 bg-slate-950/60 rounded-lg p-2.5 whitespace-pre-wrap font-sans leading-relaxed">${escapeHtml(a.reasons)}</pre>
+          <p class="text-xs text-slate-400">${escapeHtml(localizeText(a.extra_info))}</p>
+          <pre class="text-xs text-slate-400 bg-slate-950/60 rounded-lg p-2.5 whitespace-pre-wrap font-sans leading-relaxed">${escapeHtml(localizeText(a.reasons))}</pre>
         </div>
 
         <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-          <span class="font-bold text-emerald-400">🎯 ${escapeHtml(a.pick_label)}</span>
-          <span class="text-amber-300">${escapeHtml(a.conf_label)}</span>
+          <span class="font-bold text-emerald-400">🎯 ${escapeHtml(localizeText(a.pick_label))}</span>
+          <span class="text-amber-300">${escapeHtml(localizeText(a.conf_label))}</span>
         </div>
       </div>`;
     })
@@ -327,7 +631,7 @@ function renderAnalyses() {
 function renderSchedules() {
   const container = document.getElementById("schedule-container");
   if (state.schedules.length === 0) {
-    container.innerHTML = `<p class="text-slate-400 bg-slate-900 border border-slate-800 rounded-xl p-6 text-center">예정된 경기 일정이 없습니다.</p>`;
+    container.innerHTML = `<p class="text-slate-400 bg-slate-900 border border-slate-800 rounded-xl p-6 text-center">${t("noSchedule")}</p>`;
     return;
   }
 
@@ -342,7 +646,7 @@ function renderSchedules() {
     .map(
       ([dateLabel, items]) => `
     <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-      <div class="bg-slate-800/60 px-4 py-2.5 text-sm font-bold text-white">🗓️ ${escapeHtml(dateLabel)}</div>
+      <div class="bg-slate-800/60 px-4 py-2.5 text-sm font-bold text-white">🗓️ ${escapeHtml(localizeText(dateLabel))}</div>
       <div class="divide-y divide-slate-800">
         ${items
           .map(
@@ -350,10 +654,10 @@ function renderSchedules() {
           <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
             <div class="flex items-center gap-2">
               <span class="text-xs text-slate-400 font-mono">${escapeHtml((r.kickoff_kst || "").slice(15, 20))}</span>
-              <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-200">${escapeHtml(r.sport_tag)}</span>
-              <span class="text-slate-100">${escapeHtml(r.matchup)}</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-200">${escapeHtml(localizeText(r.sport_tag))}</span>
+              <span class="text-slate-100">${escapeHtml(localizeText(r.matchup))}</span>
             </div>
-            <span class="text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${escapeHtml(r.badge)}</span>
+            <span class="text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">${escapeHtml(localizeText(r.badge))}</span>
           </div>`
           )
           .join("")}
@@ -369,7 +673,7 @@ function renderLedger() {
   const rows = state.bets.filter((b) => filter === "ALL" || b.status === filter);
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">배팅 내역이 없습니다.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">${t("noBets")}</td></tr>`;
     return;
   }
 
@@ -377,12 +681,12 @@ function renderLedger() {
     .map((b) => {
       const badge =
         b.status === "WON"
-          ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✅ 적중</span>`
+          ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${t("badgeWon")}</span>`
           : b.status === "LOST"
-          ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">❌ 미적</span>`
+          ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">${t("badgeLost")}</span>`
           : b.status === "REFUND"
-          ? `<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-300">↩️ 취소</span>`
-          : `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">⏳ 대기</span>`;
+          ? `<span class="px-2 py-0.5 rounded bg-slate-700 text-slate-300">${t("badgeRefund")}</span>`
+          : `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">${t("badgePending")}</span>`;
 
       const profitNum = Number(b.profit || 0);
       const profitColor = profitNum > 0 ? "text-emerald-400" : profitNum < 0 ? "text-rose-400" : "text-slate-400";
@@ -390,13 +694,13 @@ function renderLedger() {
 
       return `
       <tr class="hover:bg-slate-800/40">
-        <td class="px-4 py-3">${escapeHtml(b.sport)}</td>
+        <td class="px-4 py-3">${escapeHtml(localizeText(b.sport))}</td>
         <td class="px-4 py-3 font-medium text-white">${escapeHtml(b.match)}</td>
-        <td class="px-4 py-3 text-indigo-300">${escapeHtml(b.pick_label)}</td>
+        <td class="px-4 py-3 text-indigo-300">${escapeHtml(localizeText(b.pick_label))}</td>
         <td class="px-4 py-3">@${Number(b.odd).toFixed(2)}${evTxt}</td>
         <td class="px-4 py-3">${badge}</td>
-        <td class="px-4 py-3 font-semibold ${profitColor}">${b.status === "PENDING" ? "-" : `${profitNum >= 0 ? "+" : ""}${profitNum.toLocaleString()}원`}</td>
-        <td class="px-4 py-3 text-slate-400 text-xs">${escapeHtml(b.kickoff_kst)}</td>
+        <td class="px-4 py-3 font-semibold ${profitColor}">${b.status === "PENDING" ? "-" : formatMoneyOrUnits(profitNum, true)}</td>
+        <td class="px-4 py-3 text-slate-400 text-xs">${escapeHtml(localizeText(b.kickoff_kst))}</td>
       </tr>`;
     })
     .join("");
@@ -406,28 +710,28 @@ function renderLedger() {
 function renderAuthArea() {
   const area = document.getElementById("auth-area");
   if (!state.user) {
-    area.innerHTML = `<button onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">로그인 / 가입</button>`;
+    area.innerHTML = `<button onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">${t("loginJoin")}</button>`;
     return;
   }
-  const nick = escapeHtml(state.profile?.nickname || "회원");
-  const adminBadge = state.profile?.is_admin ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-300">관리자</span>` : "";
+  const nick = escapeHtml(state.profile?.nickname || t("memberDefault"));
+  const adminBadge = state.profile?.is_admin
+    ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-300">${t("adminBadge")}</span>`
+    : "";
   area.innerHTML = `
     <span class="text-slate-300 text-xs sm:text-sm">${nick} ${adminBadge}</span>
-    <button onclick="logout()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">로그아웃</button>
+    <button onclick="logout()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">${t("logout")}</button>
   `;
 }
 
 function openAuthModal() {
-  if (!sb) return alert("Supabase 연결 후 로그인 기능을 사용할 수 있습니다.");
+  if (!sb) return alert("Supabase connection required.");
   document.getElementById("auth-modal").classList.remove("hidden");
 }
 function closeAuthModal() { document.getElementById("auth-modal").classList.add("hidden"); }
 
 function toggleAuthMode() {
   state.isSignUpMode = !state.isSignUpMode;
-  document.getElementById("auth-modal-title").textContent = state.isSignUpMode ? "회원가입" : "로그인";
-  document.getElementById("btn-auth-submit").textContent = state.isSignUpMode ? "가입하기" : "로그인";
-  document.getElementById("btn-toggle-auth-mode").textContent = state.isSignUpMode ? "이미 계정이 있으신가요? 로그인" : "계정이 없으신가요? 회원가입";
+  applyStaticI18n();
   document.getElementById("login-nickname").classList.toggle("hidden", !state.isSignUpMode);
 }
 
@@ -435,21 +739,17 @@ async function submitAuth() {
   const email = document.getElementById("login-email").value.trim();
   const password = document.getElementById("login-password").value;
   const nickname = document.getElementById("login-nickname").value.trim();
-  if (!email || !password) return alert("이메일과 비밀번호를 입력하세요.");
+  if (!email || !password) return alert(state.lang === "ko" ? "이메일과 비밀번호를 입력하세요." : "Please enter email and password.");
 
   if (state.isSignUpMode) {
-    if (!nickname) return alert("닉네임을 입력하세요.");
+    if (!nickname) return alert(state.lang === "ko" ? "닉네임을 입력하세요." : "Please enter a nickname.");
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nickname } } });
-    if (error) return alert("가입 실패: " + error.message);
-    if (data?.session) {
-      alert("가입 및 로그인이 완료되었습니다!");
-    } else {
-      alert("가입이 완료되었습니다! 이메일 인증이 켜져 있다면 메일함을 확인해 주세요.");
-    }
+    if (error) return alert("Sign up failed: " + error.message);
+    alert(data?.session ? (state.lang === "ko" ? "가입 완료!" : "Welcome!") : (state.lang === "ko" ? "메일함을 확인해 주세요." : "Check your email to confirm."));
     closeAuthModal();
   } else {
     const { error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) return alert("로그인 실패: " + error.message);
+    if (error) return alert("Sign in failed: " + error.message);
     closeAuthModal();
   }
 }
@@ -462,7 +762,7 @@ function filterPosts(cat) {
   state.postCategory = cat;
   document.querySelectorAll(".post-cat-btn").forEach((btn) => {
     btn.className =
-      btn.textContent === cat
+      btn.dataset.cat === cat
         ? "post-cat-btn px-3 py-1.5 rounded-full bg-indigo-600 text-white"
         : "post-cat-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-300";
   });
@@ -471,54 +771,368 @@ function filterPosts(cat) {
 
 function renderBoard() {
   const list = document.getElementById("board-list");
-  const filtered = state.posts.filter((p) => state.postCategory === "전체" || p.category === state.postCategory);
+  let filtered = state.posts.filter((p) => state.postCategory === "전체" || p.category === state.postCategory);
+
   if (filtered.length === 0) {
-    list.innerHTML = `<p class="p-8 text-center text-slate-400 text-sm">등록된 게시글이 없습니다.</p>`;
+    list.innerHTML = `<p class="p-8 text-center text-slate-400 text-sm">${t("noPosts")}</p>`;
     return;
+  }
+
+  if (state.postCategory === "전체") {
+    filtered = [...filtered].sort((a, b) => {
+      const aNotice = a.category === "공지" ? 1 : 0;
+      const bNotice = b.category === "공지" ? 1 : 0;
+      if (aNotice !== bNotice) return bNotice - aNotice;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
   }
 
   list.innerHTML = filtered
     .map((p) => {
-      const dateStr = new Date(p.created_at).toLocaleString("ko-KR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const isNotice = p.category === "공지";
+      const dateStr = new Date(p.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      });
+      const attachCount = Array.isArray(p.attachments) ? p.attachments.length : 0;
+      const attachBadge = attachCount > 0
+        ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">📎 ${attachCount}</span>`
+        : "";
+      const rowCls = isNotice
+        ? "p-4 bg-amber-500/5 hover:bg-amber-500/10 border-l-4 border-amber-400 cursor-pointer flex items-center justify-between gap-3"
+        : "p-4 hover:bg-slate-800/50 cursor-pointer flex items-center justify-between gap-3";
+      const catCls = isNotice
+        ? "text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold shrink-0"
+        : "text-xs px-2 py-0.5 rounded bg-slate-800 text-indigo-300 shrink-0";
+
       return `
-      <div onclick="openPostDetail(${p.id})" class="p-4 hover:bg-slate-800/50 cursor-pointer flex items-center justify-between gap-3">
+      <div onclick="openPostDetail(${p.id})" class="${rowCls}">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-indigo-300 shrink-0">${escapeHtml(p.category)}</span>
-            <p class="font-medium text-white truncate">${escapeHtml(p.title)}</p>
+            <span class="${catCls}">${escapeHtml(localizeCategory(p.category))}</span>
+            <p class="font-medium ${isNotice ? "text-amber-100 font-semibold" : "text-white"} truncate">${escapeHtml(p.title)}</p>
+            ${attachBadge}
           </div>
           <p class="text-xs text-slate-400 mt-1">${escapeHtml(p.author_name)} · ${dateStr}</p>
         </div>
-        <span class="text-slate-500 text-xs shrink-0">보기 ›</span>
+        <span class="text-slate-500 text-xs shrink-0">${t("viewMore")}</span>
       </div>`;
     })
     .join("");
 }
 
+// ================= 자동 분할 첨부파일 업로드 & 병합 다운로드 =================
+function handleFileSelect(event) {
+  const files = Array.from(event.target.files || []);
+  for (const file of files) {
+    if (state.selectedFiles.length >= MAX_FILES) {
+      alert(t("fileLimitErr"));
+      break;
+    }
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (BLOCKED_EXTENSIONS.includes(ext)) {
+      alert(t("fileTypeErr") + file.name);
+      continue;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      alert(t("fileSizeErr") + file.name);
+      continue;
+    }
+    state.selectedFiles.push(file);
+  }
+  event.target.value = "";
+  renderSelectedFiles();
+}
+
+function removeSelectedFile(idx) {
+  state.selectedFiles.splice(idx, 1);
+  renderSelectedFiles();
+}
+
+function renderSelectedFiles() {
+  const box = document.getElementById("post-file-list");
+  if (!state.selectedFiles.length) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = state.selectedFiles
+    .map((f, idx) => {
+      const chunkNote = f.size > CHUNK_SIZE_BYTES
+        ? ` <span class="text-indigo-300">[${Math.ceil(f.size / CHUNK_SIZE_BYTES)}분할]</span>`
+        : "";
+      return `
+      <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-700 rounded px-2.5 py-1.5">
+        <span class="truncate text-slate-200">📄 ${escapeHtml(f.name)} <span class="text-slate-400">(${formatBytes(f.size)})</span>${chunkNote}</span>
+        <button type="button" onclick="removeSelectedFile(${idx})" class="text-rose-400 hover:text-rose-300 shrink-0 px-1">✕</button>
+      </div>`;
+    })
+    .join("");
+}
+
+function setUploadProgress(visible, percent = 0, label = "") {
+  const wrap = document.getElementById("post-upload-progress-wrap");
+  const bar = document.getElementById("post-upload-progress-bar");
+  const txt = document.getElementById("post-upload-progress-text");
+  wrap.classList.toggle("hidden", !visible);
+  bar.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  txt.textContent = label || `${Math.round(percent)}%`;
+}
+
+function xhrUploadToSupabase(storagePath, blob, contentType, token, onProgress) {
+  const url = `${SUPABASE_URL}/storage/v1/object/${ATTACHMENT_BUCKET}/${storagePath}`;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url, true);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("apikey", SUPABASE_ANON_KEY);
+    xhr.setRequestHeader("Content-Type", contentType || "application/octet-stream");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(e.loaded);
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        let msg = `HTTP ${xhr.status}`;
+        try {
+          const parsed = JSON.parse(xhr.responseText);
+          if (parsed?.message || parsed?.error) msg = parsed.message || parsed.error;
+        } catch {}
+        reject(new Error(msg));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.send(blob);
+  });
+}
+
+async function uploadAttachmentsToSupabase(files) {
+  const { data: sessionData } = await sb.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error("Login session expired.");
+
+  const totalBytes = files.reduce((acc, f) => acc + f.size, 0) || 1;
+  let uploadedBefore = 0;
+  const uploadedAttachments = [];
+  const allCreatedPaths = [];
+  const baseTs = Date.now();
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const extMatch = file.name.match(/\.([a-zA-Z0-9]+)$/);
+      const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : "";
+
+      if (file.size <= CHUNK_SIZE_BYTES) {
+        const storagePath = `${state.user.id}/${baseTs}_${i}${ext}`;
+        setUploadProgress(true, (uploadedBefore / totalBytes) * 100, `(${i + 1}/${files.length}) ${file.name} - 0%`);
+
+        await xhrUploadToSupabase(
+          storagePath,
+          file,
+          file.type || "application/octet-stream",
+          token,
+          (loaded) => {
+            const overall = ((uploadedBefore + loaded) / totalBytes) * 100;
+            const filePct = Math.round((loaded / (file.size || 1)) * 100);
+            setUploadProgress(true, overall, `(${i + 1}/${files.length}) ${file.name} - ${filePct}%`);
+          }
+        );
+
+        allCreatedPaths.push(storagePath);
+        uploadedBefore += file.size;
+        const { data: pub } = sb.storage.from(ATTACHMENT_BUCKET).getPublicUrl(storagePath);
+        uploadedAttachments.push({
+          kind: "file",
+          isChunked: false,
+          name: file.name,
+          path: storagePath,
+          url: pub.publicUrl,
+          size: file.size,
+          type: file.type || "application/octet-stream",
+        });
+      } else {
+        // 35MB 초과 파일은 자동 분할 업로드
+        const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
+        const chunks = [];
+
+        for (let c = 0; c < totalChunks; c++) {
+          const start = c * CHUNK_SIZE_BYTES;
+          const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+          const chunkBlob = file.slice(start, end);
+          const chunkPath = `${state.user.id}/${baseTs}_${i}_part${c}.bin`;
+
+          await xhrUploadToSupabase(
+            chunkPath,
+            chunkBlob,
+            "application/octet-stream",
+            token,
+            (loaded) => {
+              const overall = ((uploadedBefore + loaded) / totalBytes) * 100;
+              const chunkPct = Math.round(((start + loaded) / (file.size || 1)) * 100);
+              setUploadProgress(
+                true,
+                overall,
+                `(${i + 1}/${files.length}) ${file.name} [${c + 1}/${totalChunks}] - ${chunkPct}%`
+              );
+            }
+          );
+
+          allCreatedPaths.push(chunkPath);
+          uploadedBefore += chunkBlob.size;
+          const { data: pub } = sb.storage.from(ATTACHMENT_BUCKET).getPublicUrl(chunkPath);
+          chunks.push({ path: chunkPath, url: pub.publicUrl, size: chunkBlob.size });
+        }
+
+        uploadedAttachments.push({
+          kind: "file",
+          isChunked: true,
+          name: file.name,
+          paths: chunks.map((x) => x.path),
+          chunks,
+          size: file.size,
+          type: file.type || "application/octet-stream",
+        });
+      }
+    }
+    return { uploadedAttachments, allCreatedPaths };
+  } catch (err) {
+    if (allCreatedPaths.length > 0) {
+      await sb.storage.from(ATTACHMENT_BUCKET).remove(allCreatedPaths).catch(() => {});
+    }
+    throw err;
+  }
+}
+
+async function downloadChunkedAttachment(postId, attachIdx) {
+  const post = state.posts.find((p) => p.id === postId);
+  const att = post?.attachments?.[attachIdx];
+  if (!att || !Array.isArray(att.chunks) || att.chunks.length === 0) return;
+
+  const btn = document.getElementById(`dl-btn-${postId}-${attachIdx}`);
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) btn.disabled = true;
+
+  try {
+    const buffers = [];
+    const total = att.chunks.length;
+    for (let i = 0; i < total; i++) {
+      if (btn) btn.textContent = `⏳ ${t("downloadingLbl")} (${i + 1}/${total})`;
+      const res = await fetch(att.chunks[i].url);
+      if (!res.ok) throw new Error(`Part ${i + 1} HTTP ${res.status}`);
+      buffers.push(await res.arrayBuffer());
+    }
+    const blob = new Blob(buffers, { type: att.type || "application/octet-stream" });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = att.name || "download";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  } catch (err) {
+    alert("Download failed: " + (err?.message || err));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 function openPostModal() {
-  if (!sb) return alert("Supabase 연결 후 글쓰기가 가능합니다.");
+  if (!sb) return alert("Supabase connection required.");
   if (!state.user) return openAuthModal();
+
+  const isAdmin = !!state.profile?.is_admin;
+  const noticeOpt = document.getElementById("post-opt-notice");
+  const catSelect = document.getElementById("post-category");
+  noticeOpt.classList.toggle("hidden", !isAdmin);
+  noticeOpt.disabled = !isAdmin;
+  if (!isAdmin && catSelect.value === "공지") {
+    catSelect.value = "자유";
+  }
+
+  state.selectedFiles = [];
+  document.getElementById("post-external-url").value = "";
+  renderSelectedFiles();
+  setUploadProgress(false, 0, "");
   document.getElementById("post-modal").classList.remove("hidden");
 }
-function closePostModal() { document.getElementById("post-modal").classList.add("hidden"); }
+
+function closePostModal() {
+  document.getElementById("post-modal").classList.add("hidden");
+}
 
 async function submitPost() {
   const category = document.getElementById("post-category").value;
   const title = document.getElementById("post-title").value.trim();
   const content = document.getElementById("post-content").value.trim();
-  if (!title || !content) return alert("제목과 내용을 입력하세요.");
+  const extUrl = document.getElementById("post-external-url").value.trim();
+
+  if (category === "공지" && !state.profile?.is_admin) {
+    return alert(t("adminOnlyErr"));
+  }
+  if (!title || !content) {
+    return alert(state.lang === "ko" ? "제목과 내용을 입력하세요." : "Enter title and content.");
+  }
+  if (extUrl && !/^https?:\/\//i.test(extUrl)) {
+    return alert(t("invalidUrlErr"));
+  }
   if (SPAM_WORDS.some((w) => title.includes(w) || content.includes(w))) {
-    return alert("부적절한 홍보성 키워드가 포함되어 있습니다.");
+    return alert(state.lang === "ko" ? "부적절한 키워드가 포함되어 있습니다." : "Restricted keyword detected.");
   }
 
-  const author_name = state.profile?.nickname || state.user.email?.split("@")[0] || "회원";
-  const { error } = await sb.from("pickster_posts").insert({ user_id: state.user.id, author_name, category, title, content });
-  if (error) return alert("등록 실패: " + error.message);
+  const submitBtn = document.getElementById("btn-post-submit");
+  submitBtn.disabled = true;
+  submitBtn.textContent = t("postUploading");
 
-  document.getElementById("post-title").value = "";
-  document.getElementById("post-content").value = "";
-  closePostModal();
-  await fetchAllData();
+  let attachments = [];
+  let createdPaths = [];
+  try {
+    if (state.selectedFiles.length > 0) {
+      const res = await uploadAttachmentsToSupabase(state.selectedFiles);
+      attachments = res.uploadedAttachments;
+      createdPaths = res.allCreatedPaths;
+    }
+    if (extUrl) {
+      attachments.push({ kind: "link", name: extUrl, url: extUrl });
+    }
+
+    const author_name = state.profile?.nickname || state.user.email?.split("@")[0] || t("memberDefault");
+    const { error } = await sb.from("pickster_posts").insert({
+      user_id: state.user.id,
+      author_name,
+      category,
+      title,
+      content,
+      attachments,
+    });
+    if (error) {
+      if (createdPaths.length > 0) {
+        await sb.storage.from(ATTACHMENT_BUCKET).remove(createdPaths).catch(() => {});
+      }
+      return alert("Failed: " + error.message);
+    }
+
+    document.getElementById("post-title").value = "";
+    document.getElementById("post-content").value = "";
+    document.getElementById("post-external-url").value = "";
+    state.selectedFiles = [];
+    renderSelectedFiles();
+    setUploadProgress(false, 0, "");
+    closePostModal();
+    await fetchAllData();
+  } catch (err) {
+    alert("Upload failed: " + (err?.message || err));
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = t("postSubmit");
+    setUploadProgress(false, 0, "");
+  }
 }
 
 async function openPostDetail(postId) {
@@ -526,14 +1140,90 @@ async function openPostDetail(postId) {
   if (!post) return;
   state.currentPostId = postId;
 
-  document.getElementById("detail-category").textContent = post.category;
+  const isNotice = post.category === "공지";
+  const detailCatEl = document.getElementById("detail-category");
+  detailCatEl.textContent = localizeCategory(post.category);
+  detailCatEl.className = isNotice
+    ? "text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold"
+    : "text-xs px-2 py-0.5 rounded bg-indigo-600/30 text-indigo-300";
+
   document.getElementById("detail-title").textContent = post.title;
-  document.getElementById("detail-meta").textContent = `${post.author_name} · ${new Date(post.created_at).toLocaleString("ko-KR")}`;
+  document.getElementById("detail-meta").textContent = `${post.author_name} · ${new Date(post.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US")}`;
   document.getElementById("detail-content").textContent = post.content;
+
+  // 첨부파일 렌더링
+  const attachWrap = document.getElementById("detail-attachments");
+  const attachList = document.getElementById("detail-attachments-list");
+  const attachments = Array.isArray(post.attachments) ? post.attachments : [];
+
+  if (attachments.length > 0) {
+    attachWrap.classList.remove("hidden");
+    attachList.innerHTML = attachments
+      .map((a, idx) => {
+        if (!a) return "";
+        if (a.kind === "link" && /^https?:\/\//i.test(a.url || "")) {
+          const safeUrl = escapeHtml(a.url);
+          return `
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-2 bg-slate-800/60 hover:bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200">
+            <span class="truncate">🔗 ${safeUrl}</span>
+            <span class="text-indigo-400 shrink-0">${t("openLinkLbl")} ↗</span>
+          </a>`;
+        }
+
+        const safeName = escapeHtml(a.name || "file");
+        const sizeTxt = a.size ? ` (${formatBytes(a.size)})` : "";
+
+        // 분할 업로드된 대용량 파일
+        if (a.isChunked) {
+          return `
+          <button id="dl-btn-${post.id}-${idx}" onclick="downloadChunkedAttachment(${post.id}, ${idx})" class="w-full flex items-center justify-between gap-2 bg-slate-800/60 hover:bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 text-left">
+            <span class="truncate">📦 ${safeName} <span class="text-slate-400">${sizeTxt}</span></span>
+            <span class="text-indigo-400 shrink-0">⬇ ${t("downloadLbl")}</span>
+          </button>`;
+        }
+
+        if (typeof a.url !== "string" || !a.url.startsWith("https://")) return "";
+        const safeUrl = escapeHtml(a.url);
+        const isImg = (a.type || "").startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(a.name || "");
+        const isVid = (a.type || "").startsWith("video/") || /\.(mp4|webm|mov)$/i.test(a.name || "");
+
+        if (isImg) {
+          return `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5 space-y-2">
+            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="block">
+              <img src="${safeUrl}" alt="${safeName}" class="max-h-72 rounded-md object-contain mx-auto" />
+            </a>
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span class="truncate">${safeName}${sizeTxt}</span>
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="text-indigo-400 hover:underline shrink-0">⬇ ${t("downloadLbl")}</a>
+            </div>
+          </div>`;
+        }
+        if (isVid) {
+          return `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5 space-y-2">
+            <video src="${safeUrl}" controls preload="metadata" class="w-full max-h-72 rounded-md bg-black"></video>
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span class="truncate">🎬 ${safeName}${sizeTxt}</span>
+              <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="text-indigo-400 hover:underline shrink-0">⬇ ${t("downloadLbl")}</a>
+            </div>
+          </div>`;
+        }
+        return `
+        <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" download="${safeName}" class="flex items-center justify-between gap-2 bg-slate-800/60 hover:bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200">
+          <span class="truncate">📄 ${safeName} <span class="text-slate-400">${sizeTxt}</span></span>
+          <span class="text-indigo-400 shrink-0">⬇ ${t("downloadLbl")}</span>
+        </a>`;
+      })
+      .join("");
+  } else {
+    attachWrap.classList.add("hidden");
+    attachList.innerHTML = "";
+  }
 
   const canDelete = state.user && (state.user.id === post.user_id || state.profile?.is_admin);
   document.getElementById("detail-actions").innerHTML = canDelete
-    ? `<button onclick="deletePost(${post.id})" class="text-xs px-3 py-1 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">게시글 삭제</button>`
+    ? `<button onclick="deletePost(${post.id})" class="text-xs px-3 py-1 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">${t("deletePost")}</button>`
     : "";
 
   document.getElementById("post-detail-modal").classList.remove("hidden");
@@ -544,17 +1234,10 @@ function closeDetailModal() { document.getElementById("post-detail-modal").class
 
 async function loadComments(postId) {
   const box = document.getElementById("detail-comments");
-  if (!sb) {
-    box.innerHTML = `<p class="text-xs text-slate-400">데모 모드에서는 댓글을 불러올 수 없습니다.</p>`;
-    return;
-  }
-  const { data } = await sb
-    .from("pickster_comments")
-    .select("*")
-    .eq("post_id", postId)
-    .order("created_at", { ascending: true });
+  if (!sb) return;
+  const { data } = await sb.from("pickster_comments").select("*").eq("post_id", postId).order("created_at", { ascending: true });
   if (!data || data.length === 0) {
-    box.innerHTML = `<p class="text-xs text-slate-400">아직 댓글이 없습니다.</p>`;
+    box.innerHTML = `<p class="text-xs text-slate-400">${t("noComments")}</p>`;
     return;
   }
   box.innerHTML = data
@@ -566,42 +1249,56 @@ async function loadComments(postId) {
           <span class="font-semibold text-indigo-300">${escapeHtml(c.author_name)}</span>
           <p class="text-slate-200 mt-0.5">${escapeHtml(c.content)}</p>
         </div>
-        ${canDel ? `<button onclick="deleteComment(${c.id})" class="text-rose-400 hover:underline shrink-0">삭제</button>` : ""}
+        ${canDel ? `<button onclick="deleteComment(${c.id})" class="text-rose-400 hover:underline shrink-0">${t("deleteComment")}</button>` : ""}
       </div>`;
     })
     .join("");
 }
 
 async function submitComment() {
-  if (!sb) return alert("Supabase 연결 후 댓글 작성이 가능합니다.");
+  if (!sb) return;
   if (!state.user) return openAuthModal();
   const input = document.getElementById("comment-input");
   const content = input.value.trim();
   if (!content) return;
-  if (SPAM_WORDS.some((w) => content.includes(w))) return alert("금지된 키워드가 포함되어 있습니다.");
+  if (SPAM_WORDS.some((w) => content.includes(w))) return alert("Restricted keyword detected.");
 
-  const author_name = state.profile?.nickname || state.user.email?.split("@")[0] || "회원";
+  const author_name = state.profile?.nickname || state.user.email?.split("@")[0] || t("memberDefault");
   const { error } = await sb.from("pickster_comments").insert({
     post_id: state.currentPostId,
     user_id: state.user.id,
     author_name,
     content,
   });
-  if (error) return alert("댓글 등록 실패: " + error.message);
+  if (error) return alert("Failed: " + error.message);
   input.value = "";
   await loadComments(state.currentPostId);
 }
 
 async function deletePost(postId) {
-  if (!confirm("정말 삭제하시겠습니까?")) return;
+  if (!confirm(t("confirmDelete"))) return;
+  const post = state.posts.find((p) => p.id === postId);
+
   const { error } = await sb.from("pickster_posts").delete().eq("id", postId);
-  if (error) return alert("삭제 실패: " + error.message);
+  if (error) return alert("Failed: " + error.message);
+
+  if (post && Array.isArray(post.attachments) && post.attachments.length > 0) {
+    const allPaths = [];
+    for (const a of post.attachments) {
+      if (a?.path) allPaths.push(a.path);
+      if (Array.isArray(a?.paths)) allPaths.push(...a.paths);
+    }
+    if (allPaths.length > 0) {
+      await sb.storage.from(ATTACHMENT_BUCKET).remove(allPaths).catch(() => {});
+    }
+  }
+
   closeDetailModal();
   await fetchAllData();
 }
 
 async function deleteComment(commentId) {
   const { error } = await sb.from("pickster_comments").delete().eq("id", commentId);
-  if (error) return alert("삭제 실패: " + error.message);
+  if (error) return alert("Failed: " + error.message);
   await loadComments(state.currentPostId);
 }
