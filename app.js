@@ -44,7 +44,7 @@ let state = {
 // ================= 다국어 사전 =================
 const I18N = {
   ko: {
-    pageTitle: "AI 스포츠 픽스터 대시보드",
+    pageTitle: "AI 스포츠 픽스터 | NBA·유럽축구 AI 경기 분석",
     hdrTitle: "AI 스포츠 픽스터",
     hdrSub: "NBA & 유럽축구 통계 분석 · 가상배팅",
     tabDashboard: "📊 AI 분석",
@@ -143,7 +143,7 @@ const I18N = {
     confirmDelete: "정말 삭제하시겠습니까?",
   },
   en: {
-    pageTitle: "AI Sports Pickster Dashboard",
+    pageTitle: "AI Sports Pickster | NBA & European Soccer Analytics",
     hdrTitle: "AI Sports Pickster",
     hdrSub: "NBA & European Soccer Analytics · Virtual Tracker",
     tabDashboard: "📊 AI Picks",
