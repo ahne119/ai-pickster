@@ -19,10 +19,11 @@ const SPAM_WORDS = ["사설", "충전", "보증업체", "카톡문의", "텔레�
 
 function getInitialLang() {
   const urlLang = new URLSearchParams(window.location.search).get("lang");
-  if (urlLang === "en" || urlLang === "ko") return urlLang;
+  if (["ko", "en", "ja", "zh"].includes(urlLang)) return urlLang;
   const saved = localStorage.getItem("pickster_lang");
-  if (saved === "en" || saved === "ko") return saved;
-  return (navigator.language || "").toLowerCase().startsWith("ko") ? "ko" : "en";
+  if (["ko", "en", "ja", "zh"].includes(saved)) return saved;
+  const lang = (navigator.language || "").toLowerCase().split("-")[0];
+  return ["ko", "ja", "zh"].includes(lang) ? lang : "en";
 }
 
 let state = {
@@ -243,6 +244,13 @@ const I18N = {
   },
 };
 
+
+Object.assign(I18N, {"ja": {"pageTitle": "AI スポーツ分析 | NBA・欧州サッカー", "hdrTitle": "AI スポーツ分析", "hdrSub": "NBA・欧州サッカー統計分析 · 仮想記録", "tabDashboard": "📊 AI分析", "tabSchedule": "📅 試合日程", "tabLedger": "💵 仮想記録", "tabBoard": "💬 掲示板", "langBtn": "日本語", "loginJoin": "ログイン / 登録", "logout": "ログアウト", "adminBadge": "管理者", "memberDefault": "会員", "kpiHitrate": "全体的中率", "kpiProfit": "純損益（1u = 10,000ウォン）", "kpiRoi": "累計ROI", "kpiRoiSub": "投資収益率", "kpiTier3": "⭐⭐⭐ 注目予測の成績", "bestPicksTitle": "🏆 本日のAI注目予測", "noBestPicks": "条件を満たす予定試合はありません。", "analysesTitle": "🔍 試合別詳細分析", "filterAll": "すべて", "filterNba": "🏀 NBA", "filterSoccer": "⚽ サッカー", "noAnalyses": "表示できる分析はありません。", "scheduleTitle": "📅 今後の試合日程（KST）", "noSchedule": "予定試合はありません。", "ledgerTitle": "💵 仮想記録（1u = 10,000ウォン）", "optAll": "全ステータス", "optPending": "未確定", "optWon": "的中", "optLost": "不的中", "thSport": "競技", "thMatch": "対戦", "thPick": "AI予測", "thOdd": "オッズ / EV", "thResult": "結果", "thProfit": "損益", "thTime": "開始時刻", "noBets": "記録はありません。", "badgeWon": "✅ 的中", "badgeLost": "❌ 不的中", "badgeRefund": "↩️ 取消", "badgePending": "⏳ 未確定", "boardTitle": "💬 コミュニティ掲示板", "boardSub": "負傷情報や試合について意見を共有できます。迷惑な宣伝は禁止です。", "writePost": "✏️ 投稿する", "catAll": "すべて", "catNotice": "📢 お知らせ", "catInquiry": "📩 質問・提案", "catFree": "一般", "catAnalysis": "分析共有", "catWin": "的中報告", "optNotice": "📢 お知らせ（管理者専用）", "noPosts": "投稿はありません。", "viewMore": "開く ›", "footer": "分析は参考情報です。仮想記録は将来の結果や利益を保証しません。", "loginTitle": "ログイン", "signupTitle": "会員登録", "loginBtn": "ログイン", "signupBtn": "登録する", "toSignup": "アカウントをお持ちでない方はこちら", "toLogin": "アカウントをお持ちの方はこちら", "phNick": "ニックネーム（登録時）", "phEmail": "メールアドレス", "phPw": "パスワード（6文字以上）", "postModalTitle": "新規投稿", "secretLabel": "🔒 非公開（投稿者と管理者のみ閲覧可能）", "secretBadge": "🔒 非公開", "secretTitleMask": "🔒 非公開の投稿です。", "secretDenied": "投稿者と管理者のみ閲覧できます。", "phPostTitle": "タイトルを入力", "phPostContent": "本文を入力（迷惑な宣伝は禁止）", "postSubmit": "投稿する", "postUploading": "アップロード・投稿中…", "attachLabel": "📎 添付ファイル（最大3個、各300MB・自動分割）", "attachBtn": "ファイルを選択", "phExtUrl": "🔗 外部ファイルリンク（任意）", "detailAttachTitle": "📎 添付ファイル", "downloadLbl": "ダウンロード", "downloadingLbl": "分割ファイルを結合中", "openLinkLbl": "リンクを開く", "fileLimitErr": "添付ファイルは最大3個です。", "fileSizeErr": "300MBを超えています：", "fileTypeErr": "対応していないファイル形式：", "invalidUrlErr": "外部URLは http:// または https:// で始めてください。", "adminOnlyErr": "お知らせは管理者のみ投稿できます。", "commentsTitle": "💬 コメント", "phComment": "コメントを入力…", "commentSubmit": "投稿", "noComments": "コメントはありません。", "deletePost": "投稿を削除", "deleteComment": "削除", "homeLbl": "ホーム", "awayLbl": "アウェイ", "drawLbl": "引き分け", "oddsLbl": "💰 平均オッズ：", "confirmDelete": "本当に削除しますか？"}, "zh": {"pageTitle": "AI 体育数据分析 | NBA・欧洲足球", "hdrTitle": "AI 体育数据分析", "hdrSub": "NBA 与欧洲足球统计分析 · 模拟记录", "tabDashboard": "📊 AI分析", "tabSchedule": "📅 赛事日程", "tabLedger": "💵 模拟记录", "tabBoard": "💬 社区", "langBtn": "简体中文", "loginJoin": "登录 / 注册", "logout": "退出登录", "adminBadge": "管理员", "memberDefault": "会员", "kpiHitrate": "总体命中率", "kpiProfit": "净收益（1u = 10,000韩元）", "kpiRoi": "累计ROI", "kpiRoiSub": "投资回报率", "kpiTier3": "⭐⭐⭐ 重点预测战绩", "bestPicksTitle": "🏆 今日AI重点预测", "noBestPicks": "暂无符合条件的未开始赛事。", "analysesTitle": "🔍 赛事详细分析", "filterAll": "全部", "filterNba": "🏀 NBA", "filterSoccer": "⚽ 足球", "noAnalyses": "暂无可显示的赛事分析。", "scheduleTitle": "📅 即将开始的赛事（KST）", "noSchedule": "暂无赛事安排。", "ledgerTitle": "💵 模拟记录（1u = 10,000韩元）", "optAll": "全部状态", "optPending": "待结算", "optWon": "命中", "optLost": "未命中", "thSport": "赛事类别", "thMatch": "对阵", "thPick": "AI预测", "thOdd": "赔率 / EV", "thResult": "结果", "thProfit": "盈亏", "thTime": "开赛时间", "noBets": "暂无记录。", "badgeWon": "✅ 命中", "badgeLost": "❌ 未命中", "badgeRefund": "↩️ 取消", "badgePending": "⏳ 待结算", "boardTitle": "💬 社区论坛", "boardSub": "分享伤病、阵容及赛事观点。禁止垃圾广告。", "writePost": "✏️ 发布帖子", "catAll": "全部", "catNotice": "📢 公告", "catInquiry": "📩 问题与建议", "catFree": "综合", "catAnalysis": "分析分享", "catWin": "命中记录", "optNotice": "📢 公告（仅管理员）", "noPosts": "暂无帖子。", "viewMore": "查看 ›", "footer": "分析仅供参考，模拟记录不保证未来结果或收益。", "loginTitle": "登录", "signupTitle": "注册账号", "loginBtn": "登录", "signupBtn": "注册", "toSignup": "没有账号？立即注册", "toLogin": "已有账号？立即登录", "phNick": "昵称（注册时）", "phEmail": "电子邮箱", "phPw": "密码（至少6个字符）", "postModalTitle": "发布新帖子", "secretLabel": "🔒 私密帖子（仅作者与管理员可见）", "secretBadge": "🔒 私密", "secretTitleMask": "🔒 私密帖子。", "secretDenied": "仅作者和管理员可以查看。", "phPostTitle": "请输入标题", "phPostContent": "请输入正文（禁止垃圾广告）", "postSubmit": "发布", "postUploading": "正在上传并发布…", "attachLabel": "📎 附件（最多3个，每个300MB，自动分片）", "attachBtn": "选择文件", "phExtUrl": "🔗 外部大文件链接（可选）", "detailAttachTitle": "📎 附件", "downloadLbl": "下载", "downloadingLbl": "正在合并分片", "openLinkLbl": "打开链接", "fileLimitErr": "最多可添加3个附件。", "fileSizeErr": "文件超过300MB：", "fileTypeErr": "不支持的文件类型：", "invalidUrlErr": "外部链接必须以 http:// 或 https:// 开头。", "adminOnlyErr": "仅管理员可以发布公告。", "commentsTitle": "💬 评论", "phComment": "请输入评论…", "commentSubmit": "发布", "noComments": "暂无评论。", "deletePost": "删除帖子", "deleteComment": "删除", "homeLbl": "主场", "awayLbl": "客场", "drawLbl": "平局", "oddsLbl": "💰 平均赔率：", "confirmDelete": "确定删除吗？"}});
+Object.assign(I18N.ko, {"introTitle": "NBA·유럽축구 AI 스포츠 통계 분석", "introBody": "경기 일정, 팀 데이터 및 통계 분석을 제공합니다. 분석은 참고 정보이며 결과나 수익을 보장하지 않습니다.", "introVirtual": "가상 기록은 실제 금전 거래가 아닌 시뮬레이션입니다.", "errCredentials": "이메일과 비밀번호를 입력하세요.", "errNickname": "닉네임을 입력하세요.", "welcome": "가입 완료!", "checkEmail": "메일함을 확인해 주세요.", "errPost": "제목과 내용을 입력하세요.", "errSpam": "부적절한 키워드가 포함되어 있습니다."});
+Object.assign(I18N.en, {"introTitle": "NBA & European football analytics", "introBody": "Explore schedules, team data and statistical analysis. Results and profits are not guaranteed.", "introVirtual": "Virtual tracking is a simulation, not real monetary transactions.", "errCredentials": "Please enter email and password.", "errNickname": "Please enter a nickname.", "welcome": "Welcome!", "checkEmail": "Check your email to confirm.", "errPost": "Enter title and content.", "errSpam": "Restricted keyword detected."});
+Object.assign(I18N.ja, {"introTitle": "NBA・欧州サッカー統計分析", "introBody": "試合日程、チームデータ、統計分析を提供します。結果や利益を保証するものではありません。", "introVirtual": "仮想記録は実際の金銭取引ではなく、シミュレーションです。", "errCredentials": "メールアドレスとパスワードを入力してください。", "errNickname": "ニックネームを入力してください。", "welcome": "登録完了！", "checkEmail": "確認メールをご確認ください。", "errPost": "タイトルと本文を入力してください。", "errSpam": "禁止キーワードが含まれています。"});
+Object.assign(I18N.zh, {"introTitle": "NBA 与欧洲足球统计分析", "introBody": "提供赛事日程、球队数据和统计分析。 不保证比赛结果或收益。", "introVirtual": "模拟记录不涉及真实资金交易。", "errCredentials": "请输入邮箱和密码。", "errNickname": "请输入昵称。", "welcome": "注册成功！", "checkEmail": "请查看确认邮件。", "errPost": "请输入标题和正文。", "errSpam": "包含受限制的关键词。"});
+
 function t(key) {
   return I18N[state.lang][key] || key;
 }
@@ -250,6 +258,11 @@ function t(key) {
 function localizeText(str) {
   if (!str) return "";
   if (state.lang === "ko") return str;
+  if (["ja", "zh"].includes(state.lang)) {
+    const map = {"ja": {"라리가": "ラ・リーガ", "분데스리가": "ブンデスリーガ", "세리에 A": "セリエA", "챔피언스리그": "チャンピオンズリーグ", "(월)": "(月)", "(화)": "(火)", "(수)": "(水)", "(목)": "(木)", "(금)": "(金)", "(토)": "(土)", "(일)": "(日)", "⭐⭐⭐ (주력)": "⭐⭐⭐ (高信頼度)", "⭐⭐ (일반)": "⭐⭐ (標準)", "⭐ (박빙/패스권장)": "⭐ (接戦・見送り推奨)", "⭐ (박빙)": "⭐ (接戦)", "(박빙 ⭐)": "(接戦 ⭐)", "[승무패 패스 권장 - 이변 주의 ⭐]": "[見送り推奨・波乱注意 ⭐]", "승/무 (1X) 추천": "1X (勝利/引き分け)", "무/패 (X2) 추천": "X2 (引き分け/アウェイ勝利)", "(홈 승)": "(ホーム勝利)", "(원정 승)": "(アウェイ勝利)", " 홈 승": " ホーム勝利", " 원정 승": " アウェイ勝利", "무승부 (무승부)": "引き分け", "무승부": "引き分け", " 승": " 勝利", "기대득점 ": "期待得点 ", "골 vs ": "ゴール vs ", "골": "ゴール", "예상 총득점 ": "予想合計得点 ", "점 | 예상핸디 ": "点 | 予想ハンディ ", "점 (": "点 (", "점": "点", "득실점 백업모델": "得失点モデル", "예상 페이스 ": "予想ペース ", "2.5 오버 추천": "2.5 オーバー", "2.5 언더 추천": "2.5 アンダー", "기준점 2.5 관망 (오버": "2.5 様子見 (オーバー", "양팀 득점 높음": "両チーム得点の可能性高", "양팀 득점": "両チーム得点", "유력:": "有力：", "• 평균 득실점 마진 ": "• 平均得失点差 ", "• 공수마진(NetRtg) ": "• NetRtg ", " 우위 ": " 優位 ", " 호각세 ": " 互角 ", "• ⚠️ 백투백(연전) 피로도:": "• ⚠️ 連戦疲労：", "• 최근 경기 흐름:": "• 最近の成績：", "• 최근 5경기:": "• 直近5試合：", "[홈] ": "[ホーム] ", "[원정] ": "[アウェイ] ", "홈 ": "ホーム ", "원정 ": "アウェイ ", "정보없음": "情報なし", "기록없음": "記録なし", "예정": "予定", "진행중": "進行中", "종료": "終了", "취소": "取消"}, "zh": {"라리가": "西甲", "분데스리가": "德甲", "세리에 A": "意甲", "챔피언스리그": "欧冠", "(월)": "(周一)", "(화)": "(周二)", "(수)": "(周三)", "(목)": "(周四)", "(금)": "(周五)", "(토)": "(周六)", "(일)": "(周日)", "⭐⭐⭐ (주력)": "⭐⭐⭐ (高置信度)", "⭐⭐ (일반)": "⭐⭐ (一般)", "⭐ (박빙/패스권장)": "⭐ (接近·建议观望)", "⭐ (박빙)": "⭐ (接近)", "(박빙 ⭐)": "(接近 ⭐)", "[승무패 패스 권장 - 이변 주의 ⭐]": "[建议观望·注意冷门 ⭐]", "승/무 (1X) 추천": "1X (胜/平)", "무/패 (X2) 추천": "X2 (平/客胜)", "(홈 승)": "(主胜)", "(원정 승)": "(客胜)", " 홈 승": " 主胜", " 원정 승": " 客胜", "무승부 (무승부)": "平局", "무승부": "平局", " 승": " 胜", "기대득점 ": "预期进球 ", "골 vs ": "球 vs ", "골": "球", "예상 총득점 ": "预计总得分 ", "점 | 예상핸디 ": "分 | 预计分差 ", "점 (": "分 (", "점": "分", "득실점 백업모델": "得失分模型", "예상 페이스 ": "预计节奏 ", "2.5 오버 추천": "大于2.5", "2.5 언더 추천": "小于2.5", "기준점 2.5 관망 (오버": "2.5 观望 (大于", "양팀 득점 높음": "双方进球可能性高", "양팀 득점": "双方进球", "유력:": "可能比分：", "• 평균 득실점 마진 ": "• 平均得失分差 ", "• 공수마진(NetRtg) ": "• NetRtg ", " 우위 ": " 优势 ", " 호각세 ": " 接近 ", "• ⚠️ 백투백(연전) 피로도:": "• ⚠️ 背靠背疲劳：", "• 최근 경기 흐름:": "• 近期表现：", "• 최근 5경기:": "• 最近5场：", "[홈] ": "[主场] ", "[원정] ": "[客场] ", "홈 ": "主场 ", "원정 ": "客场 ", "정보없음": "暂无信息", "기록없음": "暂无记录", "예정": "未开始", "진행중": "进行中", "종료": "结束", "취소": "取消"}}[state.lang];
+    const pattern = Object.keys(map).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    return String(str).replace(new RegExp(pattern,"g"), k=>map[k]);
+  }
   return String(str)
     .replaceAll("라리가", "La Liga")
     .replaceAll("분데스리가", "Bundesliga")
@@ -320,7 +333,7 @@ function localizeCategory(cat) {
     "적중인증": "Wins",
     "공지": "📌 Notice",
   };
-  return map[cat] || cat;
+  return ({"전체":"catAll","문의/건의":"catInquiry","자유":"catFree","분석공유":"catAnalysis","적중인증":"catWin","공지":"catNotice"})[cat] ? t(({"전체":"catAll","문의/건의":"catInquiry","자유":"catFree","분석공유":"catAnalysis","적중인증":"catWin","공지":"catNotice"})[cat]) : cat;
 }
 
 function formatMoneyOrUnits(krwAmount, showPlus = true) {
@@ -367,24 +380,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   await fetchAllData();
 });
 
-function toggleLang() {
-  state.lang = state.lang === "ko" ? "en" : "ko";
+function toggleLang(lang) {
+  if (!["ko", "en", "ja", "zh"].includes(lang)) return;
+  state.lang = lang;
+  const url = new URL(location.href);
+  url.searchParams.set("lang", lang);
+  history.replaceState(null, "", url);
   localStorage.setItem("pickster_lang", state.lang);
   applyStaticI18n();
   renderAuthArea();
   renderAll();
 }
 
+const originalIntro = Array.from(document.querySelectorAll("#seo-intro h2, #seo-intro p"), el => el.textContent);
 function applyStaticI18n() {
   document.title = t("pageTitle");
-  document.documentElement.lang = state.lang;
+  document.documentElement.lang = state.lang === "zh" ? "zh-Hans" : state.lang;
   document.getElementById("hdr-title").textContent = t("hdrTitle");
   document.getElementById("hdr-sub").textContent = t("hdrSub");
   document.getElementById("tab-dashboard").textContent = t("tabDashboard");
   document.getElementById("tab-schedule").textContent = t("tabSchedule");
   document.getElementById("tab-ledger").textContent = t("tabLedger");
   document.getElementById("tab-board").textContent = t("tabBoard");
-  document.getElementById("lang-toggle-btn").textContent = t("langBtn");
+  document.getElementById("lang-toggle-btn").value = state.lang;
+  const intro = document.querySelectorAll("#seo-intro h2, #seo-intro p");
+  if (state.lang !== "ko") ["introTitle", "introBody", "introVirtual"].forEach((k,i) => intro[i].textContent = t(k));
+  else intro.forEach((el,i) => el.textContent = originalIntro[i]);
 
   document.getElementById("kpi-lbl-hitrate").textContent = t("kpiHitrate");
   document.getElementById("kpi-lbl-profit").textContent = t("kpiProfit");
@@ -765,13 +786,13 @@ async function submitAuth() {
   const email = document.getElementById("login-email").value.trim();
   const password = document.getElementById("login-password").value;
   const nickname = document.getElementById("login-nickname").value.trim();
-  if (!email || !password) return alert(state.lang === "ko" ? "이메일과 비밀번호를 입력하세요." : "Please enter email and password.");
+  if (!email || !password) return alert(t("errCredentials"));
 
   if (state.isSignUpMode) {
-    if (!nickname) return alert(state.lang === "ko" ? "닉네임을 입력하세요." : "Please enter a nickname.");
+    if (!nickname) return alert(t("errNickname"));
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nickname } } });
     if (error) return alert("Sign up failed: " + error.message);
-    alert(data?.session ? (state.lang === "ko" ? "가입 완료!" : "Welcome!") : (state.lang === "ko" ? "메일함을 확인해 주세요." : "Check your email to confirm."));
+    alert(data?.session ? (t("welcome")) : (t("checkEmail")));
     closeAuthModal();
   } else {
     const { error } = await sb.auth.signInWithPassword({ email, password });
@@ -817,7 +838,7 @@ function renderBoard() {
     .map((p) => {
       const isNotice = p.category === "공지";
       const isMaskedSecret = p.is_secret && !p.can_view;
-      const dateStr = new Date(p.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US", {
+      const dateStr = new Date(p.created_at).toLocaleString(({ko:"ko-KR",en:"en-US",ja:"ja-JP",zh:"zh-CN"})[state.lang], {
         month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
       });
 
@@ -1136,13 +1157,13 @@ async function submitPost() {
     return alert(t("adminOnlyErr"));
   }
   if (!title || !content) {
-    return alert(state.lang === "ko" ? "제목과 내용을 입력하세요." : "Enter title and content.");
+    return alert(t("errPost"));
   }
   if (extUrl && !/^https?:\/\//i.test(extUrl)) {
     return alert(t("invalidUrlErr"));
   }
   if (SPAM_WORDS.some((w) => title.includes(w) || content.includes(w))) {
-    return alert(state.lang === "ko" ? "부적절한 키워드가 포함되어 있습니다." : "Restricted keyword detected.");
+    return alert(t("errSpam"));
   }
 
   const submitBtn = document.getElementById("btn-post-submit");
@@ -1218,7 +1239,7 @@ async function openPostDetail(postId) {
   secretBadge.classList.toggle("hidden", !post.is_secret);
 
   document.getElementById("detail-title").textContent = post.title;
-  document.getElementById("detail-meta").textContent = `${post.author_name} · ${new Date(post.created_at).toLocaleString(state.lang === "ko" ? "ko-KR" : "en-US")}`;
+  document.getElementById("detail-meta").textContent = `${post.author_name} · ${new Date(post.created_at).toLocaleString(({ko:"ko-KR",en:"en-US",ja:"ja-JP",zh:"zh-CN"})[state.lang])}`;
   document.getElementById("detail-content").textContent = post.content;
 
   // 첨부파일 렌더링
@@ -1330,7 +1351,7 @@ async function submitComment() {
   const input = document.getElementById("comment-input");
   const content = input.value.trim();
   if (!content) return;
-  if (SPAM_WORDS.some((w) => content.includes(w))) return alert("Restricted keyword detected.");
+  if (SPAM_WORDS.some((w) => content.includes(w))) return alert(t("errSpam"));
 
   const author_name = state.profile?.nickname || state.user.email?.split("@")[0] || t("memberDefault");
   const { error } = await sb.from("pickster_comments").insert({
